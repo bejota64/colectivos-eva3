@@ -1,0 +1,18 @@
+@startuml 15-estados-jornada
+!include estilo.iuml
+!include estados-estilo.iuml
+title Diagrama de estados: jornada del conductor
+
+[*] --> Abierta : el conductor elige auto y sentido\n[auto libre y sin otra jornada abierta]
+state Abierta {
+  [*] --> EnSentidoActual
+  state "En un sentido (ida o vuelta)" as EnSentidoActual : do / envía su posición cada 5 s\ndo / acepta solicitudes y marca subidas y bajadas
+  EnSentidoActual --> EnSentidoActual : cambia de sentido\n[llegó al terminal]
+}
+Abierta --> Cerrada : el conductor termina la jornada
+Abierta --> Cerrada : el representante la cierra
+Abierta --> Cerrada : 30 min sin señal\n(cierre automático, revisa cada 5 min)
+Abierta --> Cerrada : el representante deshabilitó\nal conductor (cierre automático)
+state Cerrada : finalizada_en = hora de cierre\nel auto y el conductor quedan libres
+Cerrada --> [*]
+@enduml

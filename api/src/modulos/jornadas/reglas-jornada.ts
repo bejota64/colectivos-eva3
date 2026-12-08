@@ -29,7 +29,7 @@ export function motivoParaNoCambiarAsientos(
   ultima: UltimaPosicion | null,
 ): string | null {
   if (!ultima || ultima.edadSegundos > VIGENCIA_POSICION_S) {
-    return 'Sin señal GPS reciente: no se puede confirmar que el auto este detenido';
+    return 'Sin señal GPS reciente: no se puede confirmar que el auto esté detenido';
   }
   if (ultima.velocidadKmh > VELOCIDAD_DETENIDO_KMH) {
     return 'Los asientos solo se ajustan con el auto detenido';
@@ -96,4 +96,46 @@ export function velocidadEntre(anterior: Muestra, actual: Muestra): number {
     (actual.en.getTime() - anterior.en.getTime()) / 1000,
   );
   return (distanciaMetros(anterior.coordenada, actual.coordenada) / segundos) * 3.6;
+}
+
+/**
+ * CU-08: el conductor cambia de sentido en el terminal. Se acepta a esta
+ * distancia o menos del final del recorrido del sentido en que va: cubre el
+ * error del GPS en la ciudad (30 a 50 m) y los terminales que no estan justo
+ * en el ultimo punto del recorrido (por ejemplo, los que son un circuito).
+ */
+export const RADIO_TERMINAL_M = 300;
+
+/** Metros que faltan para el final del recorrido (0 si ya llego). */
+export function metrosAlTerminal(largoRecorridoM: number, distanciaRutaM: number): number {
+  return Math.max(0, Math.round(largoRecorridoM - distanciaRutaM));
+}
+
+/**
+ * Cambiar de sentido solo al llegar al terminal: si no, el auto apareceria
+ * «hacia el Hospital» yendo a la Plaza y los minutos que ve el pasajero
+ * serian falsos.
+ *
+ * distanciaRutaM es la de la ultima posicion enviada EN EL SENTIDO ACTUAL;
+ * null si todavia no envia ninguna en el (recien abrio la jornada o recien
+ * cambio de sentido): entonces se acepta.
+ *
+ * Para dar la vuelta antes (desvio, accidente, fin de turno) el conductor
+ * termina la jornada y abre una nueva en el otro sentido; las dos acciones
+ * quedan en la auditoria.
+ */
+export function motivoParaNoCambiarSentido(
+  largoRecorridoM: number,
+  distanciaRutaM: number | null,
+): string | null {
+  if (distanciaRutaM === null) {
+    return null;
+  }
+  const faltan = metrosAlTerminal(largoRecorridoM, distanciaRutaM);
+  if (faltan <= RADIO_TERMINAL_M) {
+    return null;
+  }
+  const distancia =
+    faltan >= 1000 ? `${(faltan / 1000).toFixed(1).replace('.', ',')} km` : `${faltan} m`;
+  return `Todavía no llegas al terminal: faltan ${distancia}. Si necesitas dar la vuelta antes, termina la jornada y abre una nueva en el otro sentido.`;
 }

@@ -16,12 +16,12 @@ Proyecto Integrado · Ingeniería en Informática · INACAP.
 
 | Perfil | Funciones |
 |---|---|
-| Pasajero | Elegir su línea cuando hay más de una en la app; ver los colectivos en servicio con sus asientos libres y minutos estimados; avisar «estoy esperando» (1 a 4 personas); marcar «me subí» y «ya bajé»; calificar el viaje, felicitar al conductor o reportar un problema; buscar qué colectivo le sirve entre los recorridos reales de la Región Metropolitana; editar su perfil o eliminar su cuenta |
-| Conductor | Abrir y cerrar su jornada; enviar su posición GPS; ajustar los asientos libres solo con el auto detenido; ver cuánta gente espera más adelante |
+| Pasajero | Elegir su línea cuando hay más de una en la app; ver los colectivos en servicio con sus asientos libres, minutos estimados y si vienen hacia él; pedir un colectivo en particular o «el primero que venga» (1 a 4 personas) y recibir el código de su grupo; calificar el viaje, felicitar al conductor o reportar un problema; buscar qué colectivo le sirve y cómo llegar a un lugar con un colectivo, entre los recorridos reales de la Región Metropolitana; editar su perfil o eliminar su cuenta |
+| Conductor | Abrir y cerrar su jornada; enviar su posición GPS; aceptar o rechazar cada solicitud (30 s para responder); ver los grupos que lo esperan con su código; marcar quién subió, quién se bajó o quién no estaba, con el auto detenido; sumar a alguien que subió sin la app |
 | Representante | Ver la demanda por tramo de 500 m y por hora y el resumen por conductor; gestionar reportes, tarifas (con historial), vehículos y conductores; cerrar jornadas; exportar la demanda y los reportes en CSV. Solo de su trazado y sin datos personales de pasajeros |
 | Administrador | Desde el panel: crea trazados a partir de una línea del registro oficial (con su recorrido real de ida y vuelta), crea cuentas de representante, cambia el representante de un trazado y activa o desactiva trazados y cuentas. Consulta la auditoría (solo lectura) |
 
-Las cuentas, autos y viajes incluidos son ficticios (trazado de prueba 9001). El catálogo de recorridos sí es real: los 660 recorridos de taxis colectivos de la Región Metropolitana inscritos en el registro del Ministerio de Transportes (julio de 2026), 756 de sus sentidos dibujados sobre las calles de OpenStreetMap, sin ningún dato de personas. Ver [`docs/catalogo-recorridos.md`](docs/catalogo-recorridos.md).
+Las cuentas, autos y viajes incluidos son ficticios (trazado de prueba 9001). El catálogo de recorridos sí es real: los 660 recorridos de taxis colectivos de la Región Metropolitana inscritos en el registro del Ministerio de Transportes (julio de 2026), 756 de sus sentidos dibujados sobre las calles de OpenStreetMap, sin ningún dato de personas. Ver [`docs/catalogo-recorridos.md`](docs/catalogo-recorridos.md) y, para «¿Cómo llego?», [`docs/como-llegar.md`](docs/como-llegar.md).
 
 ## Las tres apps
 
@@ -56,7 +56,7 @@ despliegue/          servidor de producción: Caddy (HTTPS y la web), API y base
 herramientas/        scripts en Python que generan el catálogo de recorridos (registro del MTT y OpenStreetMap)
 pruebas/             pruebas contra el servidor publicado: carga (k6) y seguridad (curl, openssl y OWASP ZAP)
                      y el simulador de colectivos para las demostraciones
-docs/                guías de instalación, despliegue y catálogo de recorridos; diagramas UML en docs/uml
+docs/                guías de instalación, despliegue, catálogo de recorridos y «¿Cómo llego?»; diagramas UML en docs/uml
 .github/             pruebas automáticas en cada pull request
 docker-compose.yml   PostgreSQL 16 y MongoDB 7 para desarrollo
 ```

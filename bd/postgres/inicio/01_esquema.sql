@@ -284,14 +284,27 @@ CREATE TABLE abordajes (
     sentido_id    uuid NOT NULL REFERENCES sentidos (id),
     distancia_al_vehiculo_m  integer NOT NULL,
     abordado_en   timestamptz NOT NULL DEFAULT now(),
+    -- Flujo nuevo (EVA 4): el conductor marca la subida y la bajada del
+    -- grupo con su codigo (100, 200...). El codigo es null en los abordajes
+    -- que marco el propio pasajero con la version anterior.
+    codigo        smallint,
+    personas      smallint NOT NULL DEFAULT 1,
+    bajado_en     timestamptz,
     -- Tope de respaldo: aunque falle la validacion del backend, la base
     -- no registra un abordaje a mas de 500 m del colectivo.
     CONSTRAINT abordajes_cerca_del_vehiculo
-        CHECK (distancia_al_vehiculo_m BETWEEN 0 AND 500)
+        CHECK (distancia_al_vehiculo_m BETWEEN 0 AND 500),
+    CONSTRAINT abordajes_codigo_valido
+        CHECK (codigo IS NULL OR (codigo BETWEEN 100 AND 900 AND codigo % 100 = 0)),
+    CONSTRAINT abordajes_personas_validas CHECK (personas BETWEEN 1 AND 4),
+    CONSTRAINT abordajes_bajada_despues CHECK (bajado_en IS NULL OR bajado_en >= abordado_en)
 );
 
 CREATE INDEX abordajes_por_pasajero ON abordajes (pasajero_id, abordado_en DESC);
 CREATE INDEX abordajes_por_jornada ON abordajes (jornada_id);
+-- Dentro de un auto, dos grupos a bordo nunca tienen el mismo codigo.
+CREATE UNIQUE INDEX abordajes_codigo_unico_a_bordo
+    ON abordajes (jornada_id, codigo) WHERE bajado_en IS NULL AND codigo IS NOT NULL;
 
 -- Una calificacion por abordaje (relacion 1 a 1).
 CREATE TABLE calificaciones (

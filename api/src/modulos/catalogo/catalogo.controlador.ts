@@ -1,4 +1,5 @@
-import { Controller, Get, Param, ParseIntPipe, Query } from '@nestjs/common';
+import { Controller, Get, Param, Query } from '@nestjs/common';
+import { IdEnteroPipe } from '../../comun/pipes/id-entero.pipe';
 import { Autenticado } from '../../comun/decoradores/autenticado.decorador';
 import { CatalogoServicio } from './catalogo.servicio';
 import { BuscarLineasDto, LineasCercanasDto, RecuadroMapaDto } from './dto/catalogo.dto';
@@ -36,7 +37,7 @@ export class CatalogoControlador {
   /** Detalle: calles en orden y la linea dibujada de cada sentido. */
   @Autenticado()
   @Get('lineas/:id')
-  detalle(@Param('id', new ParseIntPipe()) id: number) {
+  detalle(@Param('id', new IdEnteroPipe()) id: number) {
     return this.catalogo.detalle(id);
   }
 

@@ -12,12 +12,14 @@ import {
 } from '../../comun/base-datos/errores-postgres';
 import { AuditoriaServicio } from '../auditoria/auditoria.servicio';
 import { FlotaRepositorio } from '../flota/flota.repositorio';
+import { RutasServicio } from '../trazados/rutas.servicio';
 import { TrazadosRepositorio } from '../trazados/trazados.repositorio';
 import { ConsentimientosServicio } from '../usuarios/consentimientos.servicio';
 import { JornadaFila, JornadasRepositorio } from './jornadas.repositorio';
 import {
   motivoAsientosInvalidos,
   motivoParaNoCambiarAsientos,
+  motivoParaNoCambiarSentido,
 } from './reglas-jornada';
 import { UbicacionesRepositorio } from './ubicaciones.repositorio';
 
@@ -39,6 +41,7 @@ export class JornadasServicio {
     private readonly trazados: TrazadosRepositorio,
     private readonly consentimientos: ConsentimientosServicio,
     private readonly auditoria: AuditoriaServicio,
+    private readonly rutas: RutasServicio,
   ) {}
 
   /**
@@ -114,7 +117,7 @@ export class JornadasServicio {
     } catch (error) {
       if (codigoDeError(error) === VIOLACION_DE_UNICIDAD) {
         throw new ConflictException(
-          'Ya tienes una jornada abierta o el vehiculo esta en uso',
+          'Ya tienes una jornada abierta o el vehículo está en uso',
         );
       }
       throw error;
@@ -167,6 +170,21 @@ export class JornadasServicio {
     const sentido = await this.trazados.buscarSentido(sentidoId);
     if (!sentido || sentido.trazado_id !== jornada.trazado_id) {
       throw new NotFoundException('Sentido no encontrado');
+    }
+    if (sentido.id === jornada.sentido_actual_id) {
+      return jornada;
+    }
+    // Solo en el terminal: se mira la ultima posicion enviada en el sentido actual.
+    const actual = jornada.sentido_actual_id;
+    if (actual) {
+      const ultima = await this.ubicaciones.ultima(jornada.id);
+      const motivo = motivoParaNoCambiarSentido(
+        await this.rutas.largo(actual),
+        ultima && ultima.sentido_id === actual ? ultima.distancia_ruta_m : null,
+      );
+      if (motivo) {
+        throw new UnprocessableEntityException(motivo);
+      }
     }
     if (!(await this.jornadas.cambiarSentido(jornada.id, sentido.id))) {
       throw new ConflictException(MENSAJE_JORNADA_CERRADA);

@@ -72,6 +72,18 @@ describe('Catalogo de recorridos reales (RNTPP)', () => {
     }
   });
 
+  it('«Hospital Sótero», el ejemplo del buscador, encuentra lineas (H-02)', async () => {
+    const r = await request(servidor).get('/api/catalogo/lineas').query({ buscar: 'Hospital Sótero' }).set(conToken()).expect(200);
+    expect((r.body as Resumen[]).length).toBeGreaterThan(0);
+  });
+
+  it('la linea real 9001 no se confunde con el trazado ficticio 9001 de la demo (H-03)', async () => {
+    const r = await request(servidor).get('/api/trazados').set(conToken()).expect(200);
+    const ficticio = (r.body as { codigo: string; linea_catalogo_id: number | null }[]).find((t) => t.codigo === '9001');
+    expect(ficticio).toBeDefined();
+    expect(ficticio?.linea_catalogo_id).toBeNull();
+  });
+
   it('el detalle trae las calles en orden por sentido', async () => {
     const lista = await request(servidor)
       .get('/api/catalogo/lineas')
@@ -111,6 +123,11 @@ describe('Catalogo de recorridos reales (RNTPP)', () => {
   it('un id que no es numero responde 400 y uno que no existe 404', async () => {
     await request(servidor).get('/api/catalogo/lineas/abc').set(conToken()).expect(400);
     await request(servidor).get('/api/catalogo/lineas/999999').set(conToken()).expect(404);
+  });
+
+  it('un id mas grande que un integer de PostgreSQL responde 400, no 500 (D-26)', async () => {
+    await request(servidor).get('/api/catalogo/lineas/2147483648').set(conToken()).expect(400);
+    await request(servidor).get('/api/catalogo/lineas/0').set(conToken()).expect(400);
   });
 
   it('lineas cercanas exige coordenadas dentro de Chile', async () => {

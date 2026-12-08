@@ -31,6 +31,17 @@ export interface AvisoEsperaDoc {
   creado_en: Date;
   expira_en: Date;
   terminado_en: Date | null;
+  // Flujo nuevo (EVA 4): el aviso es una solicitud a un colectivo. Son
+  // opcionales para leer sin error los avisos creados antes del cambio.
+  solicitud_id?: string;
+  /** null = «el primero que venga»: lo ven todos los autos del sentido. */
+  jornada_id?: string | null;
+  estado?: 'pendiente' | 'aceptado' | 'rechazado' | 'vencido' | 'a_bordo' | 'no_estaba' | 'cancelado';
+  responder_antes?: Date;
+  /** Autos que dijeron «No puedo» a un pedido para el primero que venga. */
+  rechazado_por?: string[];
+  codigo?: number | null;
+  aceptado_en?: Date | null;
 }
 
 /** Codigo de MongoDB para "valor duplicado en un indice unico". */
@@ -51,6 +62,10 @@ export class MongoServicio implements OnModuleInit, OnModuleDestroy {
       configuracion.getOrThrow<string>('URL_MONGO'),
       {
         maxPoolSize: 10,
+        // Si MongoDB se cae, cada peticion esperaba 30 s (valor por omision)
+        // antes de fallar: el pasajero veia la app colgada. Con 3 s falla
+        // rapido y responde 503 (prueba de fallas del 03-12-2026).
+        serverSelectionTimeoutMS: 3_000,
         // Sin esto, un campo undefined se guardaria como null y el validador
         // de la coleccion lo rechazaria (por ejemplo direccion_ip).
         ignoreUndefined: true,
@@ -70,7 +85,7 @@ export class MongoServicio implements OnModuleInit, OnModuleDestroy {
 
   coleccion<T extends Document>(nombre: NombreColeccion): Collection<T> {
     if (!this.bd) {
-      throw new Error('MongoDB aun no esta conectado');
+      throw new Error('MongoDB aún no está conectado');
     }
     return this.bd.collection<T>(nombre);
   }

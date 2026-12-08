@@ -1,0 +1,131 @@
+@startuml 09-clases-operacion
+!include estilo.iuml
+!include clases-estilo.iuml
+title Diagrama de clases 2 de 2: operación del viaje
+
+class Usuario <<pasajero>> {
+  - id: UUID
+  - nombreCompleto: Texto
+}
+class Conductor {
+  - habilitado: Booleano
+}
+class Vehiculo {
+  - patente: Texto
+  - capacidad: Entero
+}
+class Sentido {
+  - sentido: ida | vuelta
+  - origen: Texto
+  - destino: Texto
+}
+
+class Jornada {
+  - id: UUID
+  {field} - asientosDisponibles: Entero (0 a 4)
+  - iniciadaEn: FechaHora
+  - finalizadaEn: FechaHora [0..1]
+  + enviarPosicion(punto, velocidad)
+  + ajustarAsientos(n) {solo detenido}
+  + cambiarSentido() {solo en el terminal}
+  + cerrar()
+}
+
+class UbicacionVehiculo <<documento MongoDB>> {
+  - ubicacion: Punto GeoJSON
+  - distanciaRutaM: Entero
+  - velocidadKmh: Decimal
+  - asientosDisponibles: Entero
+  {field} - registradaEn: FechaHora (se borra a las 24 h)
+}
+
+enum EstadoSolicitud <<enumeración>> {
+  pendiente
+  aceptado
+  rechazado
+  vencido
+  a_bordo
+  no_estaba
+  cancelado
+}
+
+class SolicitudViaje <<documento MongoDB, avisos_espera>> {
+  - solicitudId: UUID
+  - ubicacion: Punto GeoJSON
+  - distanciaRutaM: Entero
+  {field} - personas: Entero (1 a 4)
+  - estado: EstadoSolicitud
+  {field} - responderAntes: FechaHora (30 s)
+  - rechazadoPor: UUID [0..50]
+  {field} - codigo: Entero [0..1] (100 a 900)
+  - aceptadoEn: FechaHora [0..1]
+  - expiraEn: FechaHora
+  + aceptar(jornada): código
+  + rechazar(jornada)
+  + cancelar()
+}
+
+class Abordaje {
+  - id: UUID
+  {field} - codigo: Entero [0..1] (100 a 900)
+  {field} - personas: Entero (1 a 4)
+  - distanciaAlVehiculoM: Entero
+  - abordadoEn: FechaHora
+  - bajadoEn: FechaHora [0..1]
+  + registrarBajada()
+}
+
+class Calificacion {
+  {field} - estrellas: Entero (1 a 5)
+  - creadaEn: FechaHora
+}
+
+enum EstadoReporte <<enumeración>> {
+  pendiente
+  en_revision
+  cerrado
+}
+
+class Reporte {
+  - tipo: queja | felicitación
+  - categoria: Texto
+  {field} - descripcion: Texto (10 a 1000)
+  - estado: EstadoReporte
+  - respuesta: Texto [0..1]
+  - cerradoEn: FechaHora [0..1]
+  + revisar()
+  + cerrar(respuesta)
+}
+
+class DemandaPorTramo {
+  {field} - numeroTramo: Entero (500 m)
+  - fecha: Fecha
+  {field} - hora: Entero (0 a 23)
+  - avisos: Entero
+  - personas: Entero
+}
+
+
+Conductor "1" -- "0..*" Jornada : maneja >
+Vehiculo "1" -- "0..*" Jornada : se usa en <
+Jornada "0..*" -- "0..1" Sentido : sentido actual >
+Jornada "1" *-- "0..*" UbicacionVehiculo : transmite >
+Usuario "1" -- "0..1" SolicitudViaje : pide >
+SolicitudViaje "0..*" -- "0..1" Jornada : la acepta <
+SolicitudViaje "0..*" -- "1" Sentido
+SolicitudViaje ..> EstadoSolicitud
+Jornada "1" -- "0..*" Abordaje : lleva >
+Usuario "1" -- "0..*" Abordaje : viaja >
+Abordaje "1" -- "0..1" Calificacion
+Abordaje "1" -- "0..1" Reporte
+Reporte ..> EstadoReporte
+Sentido "1" -- "0..*" DemandaPorTramo : se cuenta en <
+SolicitudViaje ..> Abordaje : «a_bordo» crea >
+
+note bottom of SolicitudViaje
+  Un pasajero tiene a lo más una solicitud (índice único).
+  jornada vacía = «el primero que venga»: gana el
+  primer auto que acepta (actualización atómica).
+  El código es único por auto entre los aceptados.
+end note
+@enduml

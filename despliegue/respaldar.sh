@@ -21,3 +21,9 @@ docker compose exec -T mongo sh -c \
 
 echo "Respaldos creados:"
 ls -lh "respaldos/postgres_$FECHA.dump" "respaldos/mongo_$FECHA.archive.gz"
+
+# Rotacion: con el respaldo diario automatico (cron, ver docs/despliegue-azure.md)
+# se borran los de mas de DIAS_RETENCION dias (14 por omision) para no llenar el disco.
+DIAS="${DIAS_RETENCION:-14}"
+find respaldos -maxdepth 1 -type f \( -name 'postgres_*.dump' -o -name 'mongo_*.archive.gz' \) \
+  -mtime +"$DIAS" -print -delete

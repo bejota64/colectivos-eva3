@@ -1,0 +1,50 @@
+@startuml 03-casos-de-uso-conductor
+!include estilo.iuml
+left to right direction
+title Casos de uso del conductor
+
+actor "Conductor" as C
+
+rectangle "Sistema Integral para Colectivos" {
+  usecase CU08 as "CU-08 Iniciar jornada y
+  transmitir posición
+  --
+  <size:11>punto de extensión:</size>
+  <size:11>llega al terminal</size>"
+  usecase "CU-16 Responder solicitudes\n(aceptar o «no puedo»)" as CU16 #FFF3CC
+  usecase CU05 #FFF3CC as "CU-05 Registrar subida
+  y bajada del grupo
+  --
+  <size:11>punto de extensión:</size>
+  <size:11>el grupo no está</size>"
+  usecase "CU-09 Ajustar asientos\n(pasajero sin la app)" as CU09
+  usecase "CU-25 Cerrar la jornada" as CU25
+
+  usecase "CU-26 Cambiar de sentido\n(regla del terminal)" as CU26
+  usecase "CU-21 Marcar\n«no estaba»" as CU21 #FFF3CC
+  usecase "CU-22 Verificar vehículo\ndetenido (Ley 21.377)" as CU22
+}
+
+C -- CU08
+C -- CU16
+C -- CU05
+C -- CU09
+C -- CU25
+
+CU08 <.. CU26 : <<extend>>\n[llega al terminal]
+CU05 <.. CU21 : <<extend>>\n[el grupo no está]
+CU05 ..> CU22 : <<include>>
+CU09 ..> CU22 : <<include>>
+
+note bottom of CU16
+  La solicitud viene del CU-04 del pasajero.
+  Tiene 30 s para responder; si acepta,
+  el grupo recibe su código (100, 200…).
+end note
+
+legend right
+  |<#FFF3CC>     | Nuevo o cambiado en la EVA 4 |
+  |<#FFFFFF>     | Desde la EVA 3 |
+  Subir y «no estaba» piden además estar a 200 m o menos del grupo.
+endlegend
+@enduml

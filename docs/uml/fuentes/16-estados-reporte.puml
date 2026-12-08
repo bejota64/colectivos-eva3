@@ -1,0 +1,12 @@
+@startuml 16-estados-reporte
+!include estilo.iuml
+!include estados-estilo.iuml
+title Diagrama de estados: queja o felicitación
+
+[*] --> pendiente : el pasajero reporta su viaje\n(uno por viaje)
+pendiente --> en_revision : el representante la revisa
+pendiente --> cerrado : el representante la cierra\n[con respuesta]
+en_revision --> cerrado : el representante la cierra\n[con respuesta]
+state cerrado : cerrado_en = ahora\nla respuesta queda como registro
+cerrado --> [*]
+@enduml

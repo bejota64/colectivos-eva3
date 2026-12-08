@@ -14,6 +14,7 @@ import {
 import type { UbicacionDoc } from '../../comun/mongo/mongo.servicio';
 import type { AuditoriaServicio } from '../auditoria/auditoria.servicio';
 import type { FlotaRepositorio } from '../flota/flota.repositorio';
+import type { RutasServicio } from '../trazados/rutas.servicio';
 import type { TrazadosRepositorio } from '../trazados/trazados.repositorio';
 import type { JornadaFila, JornadasRepositorio } from './jornadas.repositorio';
 import { JornadasServicio, MENSAJE_JORNADA_CERRADA } from './jornadas.servicio';
@@ -134,6 +135,8 @@ describe('JornadasServicio', () => {
       trazadosFalso,
       crearConsentimientos(consentimiento),
       auditoria as unknown as AuditoriaServicio,
+      // Recorrido de 3,7 km, como el 9001 de los datos de prueba.
+      { largo: () => Promise.resolve(3700) } as unknown as RutasServicio,
     );
   });
 
@@ -241,6 +244,32 @@ describe('JornadasServicio', () => {
         NotFoundException,
       );
       expect(jornadas[0].sentido_actual_id).toBe(IDS.sentidoIda);
+    });
+
+    it('a mitad del recorrido responde 422 con lo que falta y no cambia', async () => {
+      ultimaUbicacion = { ...posicion(0, 3), distancia_ruta_m: 483 };
+      const intento = servicio.cambiarSentido(IDS.conductor1, 'sentido-vuelta');
+      await expect(intento).rejects.toBeInstanceOf(UnprocessableEntityException);
+      await expect(intento).rejects.toThrow('faltan 3,2 km');
+      expect(jornadas[0].sentido_actual_id).toBe(IDS.sentidoIda);
+    });
+
+    it('a 300 m o menos del final del recorrido cambia', async () => {
+      ultimaUbicacion = { ...posicion(0, 3), distancia_ruta_m: 3450 };
+      const jornada = await servicio.cambiarSentido(IDS.conductor1, 'sentido-vuelta');
+      expect(jornada.sentido_actual_id).toBe('sentido-vuelta');
+    });
+
+    it('una posicion del sentido anterior no cuenta: recien cambio y aun no envia en este', async () => {
+      ultimaUbicacion = { ...posicion(0, 3), sentido_id: 'sentido-vuelta', distancia_ruta_m: 100 };
+      const jornada = await servicio.cambiarSentido(IDS.conductor1, 'sentido-vuelta');
+      expect(jornada.sentido_actual_id).toBe('sentido-vuelta');
+    });
+
+    it('pedir el sentido en que ya va no cambia nada ni exige estar en el terminal', async () => {
+      ultimaUbicacion = { ...posicion(0, 3), distancia_ruta_m: 483 };
+      const jornada = await servicio.cambiarSentido(IDS.conductor1, IDS.sentidoIda);
+      expect(jornada.sentido_actual_id).toBe(IDS.sentidoIda);
     });
   });
 

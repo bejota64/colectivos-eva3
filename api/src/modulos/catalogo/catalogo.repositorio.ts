@@ -54,7 +54,7 @@ export interface Recuadro {
 }
 
 /** Columnas comunes de una linea, mas sus comunas y si ya tiene la linea dibujada. */
-const COLUMNAS = `
+export const COLUMNAS = `
   l.id, l.folio, l.numero_linea, l.empresa, l.tipo_servicio, l.nombre_recorrido, l.tipo_trazado,
   l.flota_vigente, l.origen, l.comuna_origen, l.lugar_origen, l.destino, l.comuna_destino, l.lugar_destino,
   ARRAY(SELECT DISTINCT c.comuna FROM catalogo_calles c WHERE c.linea_id = l.id ORDER BY c.comuna) AS comunas,

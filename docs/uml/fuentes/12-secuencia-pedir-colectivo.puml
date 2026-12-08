@@ -1,0 +1,70 @@
+@startuml 12-secuencia-pedir-colectivo
+!include estilo.iuml
+!include secuencia-estilo.iuml
+title Diagrama de secuencia: pedir un colectivo, aceptar, subir y bajar (CU-04, CU-16 y CU-05)
+
+actor "Pasajero" as P
+participant "App del\npasajero" as AP
+box "API NestJS" #FAFAFB
+  participant "Avisos\n(servicio)" as AV
+  participant "Solicitudes\n(servicio)" as SO
+end box
+database "MongoDB\navisos_espera" as MG
+database "PostgreSQL\njornadas, abordajes" as PG
+participant "App del\nconductor" as AC
+actor "Conductor" as C
+
+P -> AP : elige auto (o «el primero que venga»)\ny cuántos son
+AP -> AV : POST /api/avisos-espera\n{ubicación, personas, jornada_id?}
+AV -> PG : jornada abierta del auto, asientos y sentido
+AV -> MG : grupos ya aceptados (apartan asientos)
+alt sin asientos, el auto ya pasó o sin señal reciente
+  AV --> AP : 409 / 422 con el motivo
+else se puede pedir
+  AV -> MG : crear solicitud «pendiente»\nresponder_antes = ahora + 30 s
+  AV --> AP : 201 {solicitud_id, responder_en_s: 30}
+end
+
+loop cada 3 s mientras está en servicio
+  AC -> SO : GET /api/jornadas/actual/pasajeros
+  SO -> MG : solicitudes pendientes de su sentido\n(para su auto o para cualquiera)
+  SO --> AC : solicitudes, «te esperan» y «a bordo»
+end
+AC -> C : solicitud a pantalla completa\n(sonido, vibración, 30 s)
+
+alt el conductor acepta a tiempo
+  C -> AC : «Aceptar»
+  AC -> SO : POST .../solicitudes/{id}/aceptar
+  SO -> MG : findOneAndUpdate(pendiente y vigente)\nestado = aceptado, código = menor libre
+  note right of MG : atómico: si dos autos aceptan\n«el primero que venga», gana uno;\níndice único: código por auto
+  SO --> AC : 200 {código: 100, personas: 2}
+else «no puedo»
+  C -> AC : «No puedo»
+  AC -> SO : POST .../solicitudes/{id}/rechazar
+  SO -> MG : si era para su auto: rechazado;\nsi era para cualquiera: agrega su auto a rechazado_por
+else pasan 30 s sin respuesta
+  note over SO, MG : no se escribe nada: el estado «vencido»\nse calcula al leer (responder_antes ya pasó)
+end
+
+loop cada 3 s
+  AP -> SO : GET /api/avisos-espera/actual
+  SO --> AP : pendiente (segundos que quedan), aceptado (código),\na_bordo o bajado
+end
+AP -> P : muestra «Tu código es 100»
+
+== En el punto de encuentro, con el auto detenido ==
+C -> AC : «Subió el 100»
+AC -> SO : POST .../grupos/100/subio
+SO -> SO : auto detenido (≤ 5 km/h) y a ≤ 200 m del grupo (Ley 21.377)
+SO -> PG : BEGIN; bloqueo por pasajero;\nINSERT abordaje (código, personas);\nUPDATE asientos − personas; COMMIT
+SO -> MG : estado = a_bordo
+SO --> AC : 200 {asientos_disponibles}
+
+== Al llegar, con el auto detenido ==
+C -> AC : «Se bajó el 100»
+AC -> SO : POST .../grupos/100/bajo
+SO -> PG : bajado_en = ahora;\nasientos + personas (sin pasar la capacidad)
+SO --> AC : 200
+AP -> SO : GET /api/avisos-espera/actual
+SO --> AP : bajado: puede calificar o reportar
+@enduml

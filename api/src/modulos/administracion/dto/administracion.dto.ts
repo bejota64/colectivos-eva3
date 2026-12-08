@@ -24,7 +24,7 @@ export class NuevoTrazadoDto {
   /** Numero de la linea o codigo interno, por ejemplo 4008 o 9001-B. */
   @Transform(enMayusculas)
   @IsString()
-  @Matches(/^[0-9A-Z][0-9A-Z-]{0,9}$/, { message: 'codigo debe tener de 1 a 10 letras, numeros o guiones' })
+  @Matches(/^[0-9A-Z][0-9A-Z-]{0,9}$/, { message: 'El código debe tener de 1 a 10 letras, números o guiones' })
   codigo!: string;
 
   @Transform(recortar)
@@ -35,7 +35,7 @@ export class NuevoTrazadoDto {
   @Transform(recortar)
   @IsString()
   @Length(3, 60)
-  @Matches(/^[\p{L} .'-]+$/u, { message: 'comuna solo admite letras, espacios, puntos y guiones' })
+  @Matches(/^[\p{L} .'-]+$/u, { message: 'La comuna solo admite letras, espacios, puntos y guiones' })
   comuna!: string;
 
   @IsUUID()

@@ -57,6 +57,8 @@ GRANT UPDATE (vigente_hasta) ON tarifas TO :"api_usuario";
 GRANT UPDATE (marca, modelo, anio, capacidad, activo) ON vehiculos TO :"api_usuario";
 GRANT UPDATE (habilitado) ON conductores TO :"api_usuario";
 GRANT UPDATE (estado, respuesta, gestionado_por, cerrado_en) ON reportes TO :"api_usuario";
+-- El conductor marca cuando se baja un grupo (flujo nuevo, EVA 4).
+GRANT UPDATE (bajado_en) ON abordajes TO :"api_usuario";
 -- Perfil propio, restablecer contrasena y eliminar la cuenta propia
 -- (anonimizarla). La columna rol NO esta: la API no puede cambiar el rol
 -- de nadie, ni aunque alguien tome el control de esta cuenta. Los roles

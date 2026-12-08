@@ -100,31 +100,38 @@ if [ "$QUE" = "todo" ] || [ "$QUE" = "flujo" ]; then
     "$API/tiempo-real/colectivos?sentido_id=$SENTIDO_IDA&latitud=-33.5975&longitud=-70.5781" \
     -H "Authorization: Bearer $T_PASAJERO"
 
-  paso "12. [RF-10] Pasajero: avisa 'estoy esperando' (2 personas)" \
+  paso "12. [RF-10] Pasajero: pide el ZZZZ01 para 2 personas, unos 100 m mas adelante (CU-04)" \
     -X POST "$API/avisos-espera" -H "Authorization: Bearer $T_PASAJERO" -H "$H" \
-    -d "{\"sentido_id\":\"$SENTIDO_IDA\",\"latitud\":-33.5975,\"longitud\":-70.5781,\"personas\":2}"
+    -d "{\"sentido_id\":\"$SENTIDO_IDA\",\"jornada_id\":\"$JORNADA\",\"latitud\":-33.60532,\"longitud\":-70.57656,\"personas\":2}"
+  SOLICITUD=$(campo '.solicitud_id')
 
-  paso "13. [RF-07] Conductor 1: ve cuanta gente espera mas adelante (sin saber quien)" \
-    "$API/avisos-espera/adelante" -H "Authorization: Bearer $T_CONDUCTOR"
+  paso "13. [RF-07] Conductor 1: ve la solicitud, solo con el primer nombre (CU-16)" \
+    "$API/jornadas/actual/pasajeros" -H "Authorization: Bearer $T_CONDUCTOR"
 
-  paso "14. [RF-11] Pasajero: marca 'me subi' junto al colectivo" \
-    -X POST "$API/abordajes" -H "Authorization: Bearer $T_PASAJERO" -H "$H" \
-    -d "{\"jornada_id\":\"$JORNADA\",\"latitud\":-33.6061,\"longitud\":-70.5764}"
-  ABORDAJE=$(campo '.id')
+  paso "14. [RF-07] Conductor 1: acepta; el grupo recibe su codigo (CU-16)" \
+    -X POST "$API/jornadas/actual/pasajeros/solicitudes/$SOLICITUD/aceptar" -H "Authorization: Bearer $T_CONDUCTOR"
+  CODIGO=$(campo '.codigo')
 
-  paso "15. [RF-11] Pasajero: sus ultimos viajes" \
+  paso "15. [RF-11] Conductor 1: detenido junto al grupo, marca 'Subio el $CODIGO' (CU-05)" \
+    -X POST "$API/jornadas/actual/pasajeros/grupos/$CODIGO/subio" -H "Authorization: Bearer $T_CONDUCTOR"
+
+  paso "16. [RF-11] Conductor 1: al llegar, con el auto detenido, marca 'Se bajo el $CODIGO' (CU-05)" \
+    -X POST "$API/jornadas/actual/pasajeros/grupos/$CODIGO/bajo" -H "Authorization: Bearer $T_CONDUCTOR"
+
+  paso "17. [RF-11] Pasajero: sus ultimos viajes" \
     "$API/abordajes/mios" -H "Authorization: Bearer $T_PASAJERO"
+  ABORDAJE=$(campo '[0].id')
 
   if [ -n "$ABORDAJE" ]; then
-    paso "16. [RF-12] Pasajero: califica el viaje con 5 estrellas" \
+    paso "18. [RF-12] Pasajero: califica el viaje con 5 estrellas" \
       -X POST "$API/abordajes/$ABORDAJE/calificacion" -H "Authorization: Bearer $T_PASAJERO" -H "$H" \
       -d '{"estrellas":5}'
   fi
 
-  paso "17. [RF-13] Representante: demanda de hoy por tramo y hora" \
+  paso "19. [RF-13] Representante: demanda de hoy por tramo y hora" \
     "$API/estadisticas/trazados/$TRAZADO/demanda" -H "Authorization: Bearer $T_REPRESENTANTE"
 
-  paso "18. [RF-14] Representante: resumen por conductor (sin datos de pasajeros)" \
+  paso "20. [RF-14] Representante: resumen por conductor (sin datos de pasajeros)" \
     "$API/estadisticas/trazados/$TRAZADO/conductores" -H "Authorization: Bearer $T_REPRESENTANTE"
 fi
 
@@ -157,9 +164,8 @@ if [ "$QUE" = "todo" ] || [ "$QUE" = "ataques" ]; then
     "$API/estadisticas/trazados/00000000-0000-4000-8000-000000000999/demanda" \
     -H "Authorization: Bearer $T_REPRESENTANTE"
 
-  paso "A8. 'Me subi' desde lejos (calificacion falsa) -> 422 (OWASP A06)" \
-    -X POST "$API/abordajes" -H "Authorization: Bearer $T_PASAJERO" -H "$H" \
-    -d "{\"jornada_id\":\"$JORNADA\",\"latitud\":-33.5842,\"longitud\":-70.5807}"
+  paso "A8. Pasajero intenta marcar su propia subida para inventarse un viaje -> 403 (solo el conductor, OWASP A06)" \
+    -X POST "$API/jornadas/actual/pasajeros/grupos/100/subio" -H "Authorization: Bearer $T_PASAJERO"
 
   paso "A9. Posicion GPS fuera del recorrido -> 422" \
     -X POST "$API/tiempo-real/posiciones" -H "Authorization: Bearer $T_CONDUCTOR" -H "$H" \

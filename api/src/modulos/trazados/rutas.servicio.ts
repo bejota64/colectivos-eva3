@@ -40,6 +40,12 @@ export class RutasServicio {
     return puntos;
   }
 
+  /** Largo del recorrido en metros (0 si el sentido no tiene puntos). */
+  async largo(sentidoId: string): Promise<number> {
+    const puntos = await this.puntos(sentidoId);
+    return puntos.at(-1)?.distancia_acumulada_m ?? 0;
+  }
+
   /** Devuelve null si el sentido no tiene recorrido cargado. */
   async proyectar(
     sentidoId: string,

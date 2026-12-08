@@ -1,0 +1,66 @@
+@startuml 01-casos-de-uso-general
+!include estilo.iuml
+left to right direction
+title Diagrama general de casos de uso
+
+actor "Pasajero" as P
+actor "Usuario\n(todos los perfiles)" as U
+
+rectangle "Sistema Integral para Colectivos" {
+  together {
+    usecase "CU-02 Registrarse" as CU02
+    usecase "CU-03 Ver colectivos en el mapa" as CU03
+    usecase "CU-04 Pedir un colectivo" as CU04 #FFF3CC
+    usecase "CU-06 Calificar o reportar el viaje" as CU06
+    usecase "CU-17 Buscar qué colectivo me sirve" as CU17
+    usecase "CU-18 Consultar cómo llegar" as CU18 #FFF3CC
+    usecase "CU-01 Iniciar y cerrar sesión" as CU01
+    usecase "CU-15 Editar perfil o eliminar la cuenta" as CU15
+  }
+  together {
+    usecase "CU-08 Iniciar jornada y transmitir posición" as CU08
+    usecase "CU-16 Responder solicitudes" as CU16 #FFF3CC
+    usecase "CU-05 Registrar subida y bajada del grupo" as CU05 #FFF3CC
+    usecase "CU-09 Ajustar asientos" as CU09
+    usecase "CU-25 Cerrar la jornada" as CU25
+    usecase "CU-10 Revisar la demanda" as CU10
+    usecase "CU-11 Gestionar quejas y felicitaciones" as CU11
+    usecase "CU-12 Gestionar tarifas, autos y conductores" as CU12
+    usecase "CU-13 Crear trazados y representantes" as CU13
+    usecase "CU-14 Revisar la auditoría" as CU14
+  }
+}
+
+actor "Conductor" as C
+actor "Representante\ndel trazado" as R
+actor "Administrador" as A
+
+P -- CU02
+P -- CU03
+P -- CU04
+P -- CU06
+P -- CU17
+P -- CU18
+U -- CU01
+U -- CU15
+
+CU08 -- C
+CU16 -- C
+CU05 -- C
+CU09 -- C
+CU25 -- C
+CU25 -- R
+CU10 -- R
+CU11 -- R
+CU12 -- R
+CU13 -- A
+CU14 -- A
+
+CU02 -[hidden]- CU08
+
+legend right
+  |<#FFF3CC>     | Nuevo o cambiado en la EVA 4 |
+  Los «include» y «extend» están en los diagramas
+  del pasajero, del conductor y de cuentas y gestión.
+endlegend
+@enduml

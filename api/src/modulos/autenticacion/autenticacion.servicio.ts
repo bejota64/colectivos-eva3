@@ -32,7 +32,7 @@ const DURACION_SESION_MS: Record<Rol, number> = {
 const VERSION_POLITICA = '1.0';
 /** Un solo mensaje para correo inexistente y contrasena incorrecta: no revela que correos tienen cuenta. */
 const MENSAJE_CREDENCIALES = 'Correo o contraseña incorrectos';
-const MENSAJE_SESION = 'Sesion invalida o vencida';
+const MENSAJE_SESION = 'Sesión inválida o vencida';
 
 export interface UsuarioPublico {
   id: string;
@@ -98,7 +98,7 @@ export class AutenticacionServicio {
   async iniciarSesion(correo: string, contrasena: string): Promise<Sesion> {
     if (this.intentos.estaBloqueada(correo)) {
       throw new HttpException(
-        'Demasiados intentos. Intenta de nuevo mas tarde',
+        'Demasiados intentos. Intenta de nuevo más tarde',
         HttpStatus.TOO_MANY_REQUESTS,
       );
     }

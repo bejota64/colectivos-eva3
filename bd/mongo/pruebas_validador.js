@@ -82,6 +82,15 @@ debeRechazar('Identificador de pasajero que no es UUID', (a) => {
 debeRechazar('Campo no previsto (nombre del pasajero)', (a) => {
   otroPasajero(a); a.nombre = 'Ana';
 }, 121);
+debeRechazar('Flujo nuevo: estado que no existe', (a) => {
+  otroPasajero(a); a.estado = 'perdido';
+}, 121);
+debeRechazar('Flujo nuevo: codigo de grupo fuera de rango', (a) => {
+  otroPasajero(a); a.codigo = NumberInt(1000);
+}, 121);
+debeRechazar('Flujo nuevo: colectivo que no es UUID', (a) => {
+  otroPasajero(a); a.jornada_id = 'ZZZZ01';
+}, 121);
 debeRechazar('Segundo aviso activo del mismo pasajero', () => {}, 11000);
 
 bd.avisos_espera.deleteOne({ pasajero_id: PASAJERO_CONTROL });

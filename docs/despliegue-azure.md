@@ -239,8 +239,25 @@ Todo se ejecuta en el servidor, desde `~/colectivos-proyecto-integrado/despliegu
 | Publicar un zip nuevo (forma B) | Subir el zip con `scp` como en el paso 7; en `~`: `unzip -oq colectivos-codigo-completo.zip && cp -r colectivos/. colectivos-proyecto-integrado/ && rm -rf colectivos`; luego en `despliegue`: `bash respaldar.sh && docker compose up -d --build`. El `.env` del servidor no viene en el zip, así que se conserva |
 | Reiniciar la API | `docker compose restart api` |
 | Detener todo sin perder datos | `docker compose stop` |
+| Aplicar una migración de PostgreSQL (ver abajo) | `docker compose exec -T postgres sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < ../bd/postgres/migraciones/<archivo>.sql` |
+| Aplicar una migración de MongoDB (ver abajo) | `docker compose exec -T mongo sh -c 'cat > /tmp/migracion.js && mongosh --quiet -u "$MONGO_INITDB_ROOT_USERNAME" -p "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin --file /tmp/migracion.js' < ../bd/mongo/migraciones/<archivo>.js` |
 
 Publicar cambios no borra datos: viven en volúmenes de Docker. **`docker compose down -v` borra las bases completas**: no se usa en el servidor salvo que se quiera empezar de cero.
+
+### Migraciones de la base
+
+Los scripts de `bd/postgres/inicio/` y `bd/mongo/inicio/` solo corren la primera vez que se crea cada base. Si un cambio del código toca la estructura de una base que ya tiene datos, trae un script en `bd/postgres/migraciones/` o `bd/mongo/migraciones/`. Se aplican en orden, con un respaldo antes y **antes** de publicar la API nueva:
+
+1. `bash respaldar.sh`
+2. Aplicar cada migración nueva con el comando de la tabla (usa la cuenta dueña que ya está dentro del contenedor; no hay que escribir contraseñas).
+3. `docker compose up -d --build`
+
+Cada migración se puede ejecutar más de una vez sin dañar nada.
+
+| Migración | Qué hace |
+|---|---|
+| `001_trazado_linea_catalogo.sql` | Cada trazado guarda la línea del catálogo de la que salió (H-03). Reconoce los trazados ya creados desde el panel; el trazado ficticio 9001 queda sin línea |
+| `002_flujo_avisos.sql` (PostgreSQL) y `002_avisos_solicitud.js` (MongoDB) | Flujo nuevo: el aviso es una solicitud a un colectivo, con estado y código de grupo; el conductor marca la subida y la bajada. Las dos van juntas |
 
 ## Respaldos
 
@@ -248,7 +265,18 @@ Publicar cambios no borra datos: viven en volúmenes de Docker. **`docker compos
 bash respaldar.sh
 ```
 
-Crea `respaldos/postgres_<fecha>.dump` y `respaldos/mongo_<fecha>.archive.gz`. Conviene respaldar antes de cada publicación y antes de la presentación, y bajar una copia a tu computador. En Git Bash, en tu computador:
+Crea `respaldos/postgres_<fecha>.dump` y `respaldos/mongo_<fecha>.archive.gz` y borra los de más de 14 días (`DIAS_RETENCION` cambia ese número). Conviene respaldar también antes de cada publicación y antes de la presentación.
+
+**Respaldo diario automático.** Se programa una sola vez, en el servidor. Si el servidor está en UTC (`timedatectl` lo dice), las 06:00 UTC son las 03:00 de Chile en horario de verano:
+
+```bash
+(crontab -l 2>/dev/null; echo '0 6 * * * cd "$HOME/colectivos-proyecto-integrado/despliegue" && bash respaldar.sh >> respaldos/cron.log 2>&1') | crontab -
+crontab -l
+```
+
+Al día siguiente, `ls -l respaldos/` debe mostrar el respaldo nuevo y `respaldos/cron.log` no debe tener errores.
+
+**Copia fuera del servidor, cifrada, cada semana.** Si se pierde la máquina, se pierden los respaldos que están dentro. Los respaldos tienen correos y hashes de contraseñas: la copia se guarda cifrada (por ejemplo, un `.7z` con cifrado AES-256 y contraseña, guardada aparte) y nunca en el repositorio. Para bajarla, en Git Bash, en tu computador:
 
 ```bash
 scp -i ~/.ssh/colectivos_azure "colectivos@<tu-dominio>:colectivos-proyecto-integrado/despliegue/respaldos/*" .

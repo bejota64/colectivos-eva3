@@ -9,6 +9,11 @@ export interface TrazadoFila {
   comuna: string;
 }
 
+/** Lo que ve el pasajero: la linea del catalogo de la que salio, o null si no salio del catalogo. */
+export interface TrazadoActivoFila extends TrazadoFila {
+  linea_catalogo_id: number | null;
+}
+
 export interface SentidoFila {
   id: string;
   trazado_id: string;
@@ -33,9 +38,9 @@ export class TrazadosRepositorio {
   }
 
   /** Trazados activos: es informacion publica del servicio, como el letrero del colectivo. */
-  listarActivos(): Promise<TrazadoFila[]> {
-    return this.baseDatos.consultar<TrazadoFila>(
-      `SELECT id, codigo, nombre, comuna FROM trazados WHERE activo ORDER BY codigo`,
+  listarActivos(): Promise<TrazadoActivoFila[]> {
+    return this.baseDatos.consultar<TrazadoActivoFila>(
+      `SELECT id, codigo, nombre, comuna, linea_catalogo_id FROM trazados WHERE activo ORDER BY codigo`,
     );
   }
 

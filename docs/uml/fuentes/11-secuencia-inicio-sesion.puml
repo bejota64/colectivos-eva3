@@ -1,0 +1,64 @@
+@startuml 11-secuencia-inicio-sesion
+!include estilo.iuml
+!include secuencia-estilo.iuml
+title Diagrama de secuencia: inicio de sesión con JWT y renovación (CU-01)
+
+actor "Usuario" as U
+participant "App web" as W
+box "API NestJS" #FAFAFB
+  participant "Guards globales" as G
+  participant "Autenticación\n(controlador)" as C
+  participant "Autenticación\n(servicio)" as S
+  participant "Intentos\n(memoria)" as I
+end box
+database "PostgreSQL\nusuarios,\ntokens_refresco" as PG
+database "MongoDB\nregistro_eventos" as MG
+
+U -> W : correo y contraseña
+W -> G : POST /api/autenticacion/inicio-sesion (HTTPS)
+note right of G : ruta pública; límite de 20\npeticiones por minuto por IP
+G -> C : datos validados (DTO)
+C -> S : iniciarSesion(correo, contraseña)
+S -> I : ¿cuenta bloqueada?
+alt bloqueada (5 fallos en 15 min)
+  S --> C : 429 Demasiados intentos
+  C -> MG : inicio_sesion_fallido (cuenta_bloqueada, IP)
+  C --> W : 429
+else no bloqueada
+  S -> PG : buscar usuario por correo
+  S -> S : bcrypt.compare (costo 12)
+  alt credenciales inválidas o cuenta inactiva
+    S -> I : registrarFallo(correo)
+    S --> C : 401 mensaje genérico
+    C -> MG : inicio_sesion_fallido (sin la contraseña)
+    C --> W : 401 «Correo o contraseña incorrectos»
+  else credenciales correctas
+    S -> I : limpiar(correo)
+    S -> PG : guardar hash SHA-256 del token de refresco\n(vence en 30 días pasajero, 7 conductor, 12 h panel)
+    S -> S : firmar JWT HS256 {sub, rol}, 15 min
+    S --> C : sesión
+    C -> MG : inicio_sesion_exitoso (usuario, IP)
+    C --> W : 200 token de acceso + usuario\nSet-Cookie refresco: HttpOnly, Secure,\nSameSite=Strict, Path=/api/autenticacion
+    W -> W : guarda el token de acceso solo en memoria
+  end
+end
+
+== Cada petición protegida ==
+W -> G : GET /api/... con Authorization: Bearer JWT
+G -> G : SesionGuard: firma y vigencia del JWT
+G -> PG : usuario activo y su rol actual
+G -> G : RolesGuard: el rol está permitido\n(sin @Roles la ruta se niega)
+G --> W : 200 datos, o 401 / 403
+
+== Cuando el token de acceso vence ==
+W -> C : POST /api/autenticacion/renovar (cookie)
+C -> S : renovar(token)
+S -> PG : buscar por hash
+alt el token ya estaba revocado (alguien lo copió)
+  S -> PG : revocar todas las sesiones del usuario
+  S --> W : 401 vuelve a iniciar sesión
+else vigente
+  S -> PG : revocar el usado y guardar uno nuevo\n(misma fecha límite: renovar no alarga la sesión)
+  S --> W : 200 token de acceso nuevo + cookie nueva
+end
+@enduml

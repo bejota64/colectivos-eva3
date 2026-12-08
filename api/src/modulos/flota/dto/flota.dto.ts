@@ -23,7 +23,7 @@ export class NuevoVehiculoDto {
   @Transform(aPatente)
   @IsString()
   @Matches(/^([A-Z]{2}[0-9]{4}|[A-Z]{4}[0-9]{2})$/, {
-    message: 'patente debe tener el formato AA1234 o BBBB12',
+    message: 'La patente debe tener el formato AA1234 o BBBB12',
   })
   patente!: string;
 

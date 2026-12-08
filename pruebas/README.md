@@ -12,6 +12,8 @@ las bases reales, integridad de la base, navegador y despliegue).
 | `carga/colectivos.k6.js` | Límite por IP, carga normal, hora punta y punto de quiebre | k6 (Docker) |
 | (manual) | Rendimiento y accesibilidad de las páginas | Lighthouse (Chrome) |
 | `seguridad/pentest-api.py` | Pruebas de penetración de la API (OWASP API Top 10), **solo en un entorno local o de prueba** | Python 3 + requests |
+| `postman/` | Recorrido de la API con los cuatro roles: 52 peticiones y unas 200 comprobaciones (ver `postman/README.md`) | Postman o Newman |
+| `pasada-azure.sh` | Corre en un solo comando la revisión del servidor, la colección de Postman, Lighthouse y ZAP | Git Bash |
 
 Aparte, `simulador/` mueve colectivos de prueba por el recorrido para las
 demostraciones, con autos y cuentas propias (ver `simulador/README.md`).
@@ -20,6 +22,22 @@ Los resultados se guardan en `pruebas/resultados/` y se copian a la tabla
 «esperado vs obtenido» del informe, con la fecha y la captura. Esa carpeta no
 se sube al repositorio (tiene su propio `.gitignore`): los informes van como
 anexo del informe.
+
+## Todo en un comando (unos 10 minutos)
+
+Con el sistema ya publicado, en Git Bash y en la carpeta del repositorio:
+
+```bash
+bash pruebas/pasada-azure.sh
+```
+
+- Pide la clave de las cuentas de prueba sin mostrarla y no la guarda.
+- Corre las secciones 1, 2 y 4 de este documento más la colección de Postman, y deja todo en `pruebas/resultados/azure-AAAAMMDD-HHMM/`, con un `resumen.txt`.
+- Necesita Node (`npx`), Google Chrome y, para ZAP, Docker Desktop abierto. Sin Docker, se salta ZAP y lo dice.
+- No corre k6 ni la prueba de penetración: la primera exige subir el límite de peticiones en el servidor (sección 3) y la segunda se hace solo en local (sección 5).
+- La colección hace un viaje completo con `pasajero3` y `conductor3`, que no usa el guion de la demo. Cada vuelta suma un viaje a `pasajero3`, y el tope es 6 al día.
+
+Las secciones siguientes explican cada prueba por separado.
 
 ## Antes de empezar
 
@@ -171,8 +189,8 @@ cualquiera, siguiendo el OWASP API Security Top 10 (2023): ver o cambiar
 datos de otro trazado o de otro pasajero, usar funciones de otro rol, tokens
 falsos o vencidos, reusar la sesión después de cerrarla, adivinar contraseñas,
 colar campos («rol: administrador»), inyección SQL, NoSQL y de fórmulas en el
-CSV, cuerpos gigantes, posiciones GPS falsas o «teletransportadas», abordajes
-desde lejos, rutas ocultas, cookies, CORS, CSP, salir de la carpeta web y
+CSV, cuerpos gigantes, posiciones GPS falsas o «teletransportadas», un
+pasajero que intenta registrar su propia subida, rutas ocultas, cookies, CORS, CSP, salir de la carpeta web y
 saltarse el límite por IP inventando la cabecera `X-Forwarded-For`.
 
 **Crea datos de prueba** (cuentas, un trazado, viajes y quejas) y bloquea por

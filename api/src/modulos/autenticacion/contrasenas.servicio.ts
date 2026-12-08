@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import * as bcrypt from 'bcrypt';
 import { Rol } from '../../comun/tipos';
+import { esContrasenaDebil, MENSAJE_CONTRASENA } from '../../comun/validadores/contrasena-segura';
 import { CONTRASENAS_COMUNES } from './contrasenas-comunes';
 
 /** Factor de costo de bcrypt. Cada punto extra duplica el tiempo de calculo. */
@@ -40,8 +41,8 @@ export class ContrasenasServicio {
     ) {
       return `La contraseña no puede superar los ${LARGO_MAXIMO} caracteres`;
     }
-    if (CONTRASENAS_COMUNES.has(contrasena.toLowerCase())) {
-      return 'Esa contraseña es demasiado comun. Elige otra';
+    if (CONTRASENAS_COMUNES.has(contrasena.toLowerCase()) || esContrasenaDebil(contrasena)) {
+      return MENSAJE_CONTRASENA;
     }
     return null;
   }

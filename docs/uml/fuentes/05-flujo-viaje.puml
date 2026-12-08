@@ -1,0 +1,88 @@
+@startuml 05-flujo-viaje
+!include estilo.iuml
+skinparam ActivityBackgroundColor #FFFFFF
+skinparam ActivityBorderColor #1F2023
+skinparam ActivityBorderThickness 1.1
+skinparam ActivityDiamondBackgroundColor #FFF3CC
+skinparam ActivityDiamondBorderColor #1F2023
+skinparam ActivityFontSize 13
+skinparam ActivityDiamondFontSize 13
+skinparam SwimlaneTitleFontStyle bold
+skinparam SwimlaneTitleFontSize 15
+skinparam SwimlaneBorderColor #8A8F98
+skinparam SwimlaneBorderThickness 1
+title Diagrama de flujo: pedir un colectivo y viajar
+
+|#F4F5F7|Pasajero|
+start
+:Inicia sesión y elige su línea y sentido;
+:Ve «Vienen hacia ti»: autos que vienen,
+asientos libres y minutos de llegada;
+repeat
+  :Elige un colectivo o «El primero que venga»
+  y cuántos son (1 a 4);
+  :Toca «Avisar al conductor»
+  (la primera vez autoriza su ubicación);
+  |#FFFFFF|Sistema (API y bases de datos)|
+  if (¿Hay asientos, el auto no pasó
+  y tiene señal reciente?) then (sí)
+    :Crea la solicitud «pendiente»
+    con 30 s para responder
+    <size:11>[MongoDB, avisos_espera]</size>;
+    |#F4F5F7|Conductor|
+    :Recibe la solicitud a pantalla completa
+    (sonido, vibración y cuenta de 30 s);
+    if (¿Acepta antes de 30 s?) then (sí)
+      |Sistema (API y bases de datos)|
+      :Asigna el código libre más bajo (100…900)
+      y aparta los asientos del grupo;
+    else (no puede o vence)
+      |Sistema (API y bases de datos)|
+      :Marca la solicitud «rechazada» o «vencida»;
+    endif
+  else (no)
+    :Responde el motivo
+    (sin asientos, ya pasó o sin señal);
+  endif
+  |Pasajero|
+repeat while (¿Recibió un código?) is (no:\nvuelve a la lista) not (sí)
+:Ve su código grande para mostrarlo al subir;
+|Conductor|
+repeat
+  :Se acerca al punto donde espera el grupo;
+repeat while (¿Auto detenido y a 200 m o menos?\n(Ley 21.377)) is (no) not (sí)
+if (¿Está el grupo?) then (sí)
+  :Marca «Subió el 100»;
+  |Sistema (API y bases de datos)|
+  :Registra el abordaje con código y personas
+  y descuenta los asientos
+  <size:11>[PostgreSQL, abordajes y jornadas]</size>;
+  |Pasajero|
+  :Ve «Vas en el ZZZZ01. No tienes que hacer nada más»;
+  |Conductor|
+  :En el destino, con el auto detenido,
+  marca «Se bajó el 100»;
+  |Sistema (API y bases de datos)|
+  :Registra la bajada y devuelve los asientos;
+  |Pasajero|
+  if (¿Quiere calificar o reportar?) then (sí)
+    :Califica (1 a 5 estrellas) o reporta;
+    |Sistema (API y bases de datos)|
+    :Guarda la calificación o el reporte
+    <size:11>[PostgreSQL]</size>;
+  else (no)
+  endif
+  |Pasajero|
+  stop
+else (no)
+  |Conductor|
+  :Espera y nadie se acerca;
+  :Marca «No estaba»;
+  |Sistema (API y bases de datos)|
+  :Libera el código y los asientos apartados
+  y avisa al pasajero que no lo encontró;
+  |Conductor|
+  :Sigue su recorrido;
+  stop
+endif
+@enduml

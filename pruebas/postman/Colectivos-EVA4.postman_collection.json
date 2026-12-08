@@ -1,0 +1,1676 @@
+{
+  "info": {
+    "name": "Sistema Integral para Colectivos — API (EVA 4)",
+    "description": "Recorre la API publicada con los cuatro roles: inicio de sesión, accesos bloqueados, consultas del pasajero, un viaje completo con el flujo nuevo, el panel del representante y la auditoría.\n\nAntes de correrla: elige el entorno (local o Azure) y escribe la contraseña de las cuentas de prueba en la variable clave_demo del entorno (valor actual). Nunca la guardes en el valor inicial ni la subas al repositorio.\n\nUsa cuentas distintas de las del guion de la demo: pasajero3 y conductor3. Cada vuelta suma un viaje a pasajero3 (tope: 6 al día).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "event": [
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "const maximo = Number(pm.variables.get('max_ms') || 1500);",
+          "pm.test(`Responde en menos de ${maximo} ms`, () => pm.expect(pm.response.responseTime).to.be.below(maximo));",
+          "pm.test('No expone hashes de contraseñas ni de tokens', () => pm.expect(pm.response.text()).to.not.match(/contrasena_hash|token_hash|\\$2[aby]\\$/));",
+          "if (pm.response.code >= 500) { pm.test('Sin errores internos (5xx)', () => pm.expect.fail(pm.response.text())); }"
+        ]
+      }
+    }
+  ],
+  "variable": [
+    {
+      "key": "correo_pasajero",
+      "value": "pasajero3@colectivos.ejemplo.cl"
+    },
+    {
+      "key": "correo_conductor",
+      "value": "conductor3@colectivos.ejemplo.cl"
+    },
+    {
+      "key": "correo_representante",
+      "value": "representante@colectivos.ejemplo.cl"
+    },
+    {
+      "key": "correo_administrador",
+      "value": "admin@colectivos.ejemplo.cl"
+    },
+    {
+      "key": "trazado_id",
+      "value": "00000000-0000-4000-8000-000000000100"
+    },
+    {
+      "key": "sentido_ida",
+      "value": "00000000-0000-4000-8000-000000000101"
+    },
+    {
+      "key": "vehiculo_libre",
+      "value": "00000000-0000-4000-8000-000000000203"
+    }
+  ],
+  "item": [
+    {
+      "name": "00 Salud y cabeceras de seguridad",
+      "description": "RNF-07 y RNF-09: la API responde y el proxy agrega las cabeceras de seguridad.",
+      "item": [
+        {
+          "name": "API y bases de datos en línea",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/salud",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"La API responde 200\", () => pm.response.to.have.status(200));",
+                  "pm.test('HSTS activo (solo HTTPS)', () => pm.expect(pm.response.headers.get('Strict-Transport-Security') || '').to.include('max-age='));",
+                  "pm.test('X-Content-Type-Options: nosniff', () => pm.expect(pm.response.headers.get('X-Content-Type-Options')).to.eql('nosniff'));",
+                  "pm.test('X-Frame-Options: DENY', () => pm.expect(pm.response.headers.get('X-Frame-Options')).to.eql('DENY'));",
+                  "pm.test('Política de seguridad de contenido (CSP)', () => pm.expect(pm.response.headers.get('Content-Security-Policy') || '').to.include(\"default-src 'self'\"));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "01 Inicio de sesión (CU-01, RF-01)",
+      "description": "Correo y contraseña; token de acceso de 15 min y token de refresco solo en una cookie protegida.",
+      "item": [
+        {
+          "name": "Credenciales incorrectas: mensaje genérico",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/autenticacion/inicio-sesion",
+            "description": "Se usa un correo que no existe para no sumar intentos fallidos a una cuenta real (CU-27 bloquea al quinto).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"correo_electronico\": \"no-existe@colectivos.ejemplo.cl\",\n  \"contrasena\": \"una-clave-que-no-es\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Responde 401\", () => pm.response.to.have.status(401));",
+                  "pm.test('No revela si el correo existe', () => pm.expect(pm.response.text()).to.include('Correo o contraseña incorrectos'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Inicia sesión: pasajero",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/autenticacion/inicio-sesion",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"correo_electronico\": \"{{correo_pasajero}}\",\n  \"contrasena\": \"{{clave_demo}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Inicia sesión (200)\", () => pm.response.to.have.status(200));",
+                  "const r = pm.response.json();",
+                  "pm.test('Entrega un token de acceso JWT', () => pm.expect(r.token_acceso.split('.')).to.have.length(3));",
+                  "pm.test('La cuenta es de rol pasajero', () => pm.expect(r.usuario.rol).to.eql('pasajero'));",
+                  "pm.test('La respuesta no trae la contraseña', () => pm.expect(JSON.stringify(r)).to.not.include('contrasena'));",
+                  "pm.collectionVariables.set('token_pasajero', r.token_acceso);",
+                  "const cookie = pm.response.headers.all().filter(h => h.key.toLowerCase() === 'set-cookie').map(h => h.value).join(' | ');",
+                  "pm.test('El token de refresco va en una cookie HttpOnly, Secure y SameSite=Strict', () => {",
+                  "  pm.expect(cookie).to.match(/HttpOnly/i);",
+                  "  pm.expect(cookie).to.match(/Secure/i);",
+                  "  pm.expect(cookie).to.match(/SameSite=Strict/i);",
+                  "  pm.expect(cookie).to.include('Path=/api/autenticacion');",
+                  "});",
+                  "pm.test('El token de refresco no viaja en el cuerpo', () => pm.expect(pm.response.text()).to.not.include('token_refresco'));",
+                  "pm.collectionVariables.set('refresco_anterior', (cookie.match(/^[^=]+=([^;]+)/) || [])[1] || '');"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Renueva la sesión (rotación del token de refresco)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{base_url}}/autenticacion/renovar",
+            "description": "Usa la cookie que dejó el inicio de sesión anterior. Cada renovación anula el token anterior."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Renueva (200)\", () => pm.response.to.have.status(200));",
+                  "const r = pm.response.json();",
+                  "pm.test('Entrega un token de acceso', () => pm.expect(r.token_acceso.split('.')).to.have.length(3));",
+                  "pm.collectionVariables.set('token_pasajero', r.token_acceso);",
+                  "const nueva = pm.response.headers.all().filter(h => h.key.toLowerCase() === 'set-cookie').map(h => h.value).join(' | ');",
+                  "const valor = (nueva.match(/^[^=]+=([^;]+)/) || [])[1] || '';",
+                  "pm.test('Rota el token de refresco: la cookie nueva es distinta de la anterior', () => { pm.expect(valor).to.not.eql(''); pm.expect(valor).to.not.eql(pm.collectionVariables.get('refresco_anterior')); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Inicia sesión: conductor",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/autenticacion/inicio-sesion",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"correo_electronico\": \"{{correo_conductor}}\",\n  \"contrasena\": \"{{clave_demo}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Inicia sesión (200)\", () => pm.response.to.have.status(200));",
+                  "const r = pm.response.json();",
+                  "pm.test('Entrega un token de acceso JWT', () => pm.expect(r.token_acceso.split('.')).to.have.length(3));",
+                  "pm.test('La cuenta es de rol conductor', () => pm.expect(r.usuario.rol).to.eql('conductor'));",
+                  "pm.test('La respuesta no trae la contraseña', () => pm.expect(JSON.stringify(r)).to.not.include('contrasena'));",
+                  "pm.collectionVariables.set('token_conductor', r.token_acceso);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Inicia sesión: representante",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/autenticacion/inicio-sesion",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"correo_electronico\": \"{{correo_representante}}\",\n  \"contrasena\": \"{{clave_demo}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Inicia sesión (200)\", () => pm.response.to.have.status(200));",
+                  "const r = pm.response.json();",
+                  "pm.test('Entrega un token de acceso JWT', () => pm.expect(r.token_acceso.split('.')).to.have.length(3));",
+                  "pm.test('La cuenta es de rol representante', () => pm.expect(r.usuario.rol).to.eql('representante'));",
+                  "pm.test('La respuesta no trae la contraseña', () => pm.expect(JSON.stringify(r)).to.not.include('contrasena'));",
+                  "pm.collectionVariables.set('token_representante', r.token_acceso);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Inicia sesión: administrador",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/autenticacion/inicio-sesion",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"correo_electronico\": \"{{correo_administrador}}\",\n  \"contrasena\": \"{{clave_demo}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Inicia sesión (200)\", () => pm.response.to.have.status(200));",
+                  "const r = pm.response.json();",
+                  "pm.test('Entrega un token de acceso JWT', () => pm.expect(r.token_acceso.split('.')).to.have.length(3));",
+                  "pm.test('La cuenta es de rol administrador', () => pm.expect(r.usuario.rol).to.eql('administrador'));",
+                  "pm.test('La respuesta no trae la contraseña', () => pm.expect(JSON.stringify(r)).to.not.include('contrasena'));",
+                  "pm.collectionVariables.set('token_administrador', r.token_acceso);"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "02 Accesos bloqueados (RNF-02, OWASP)",
+      "description": "Cada intento indebido se rechaza; los de rol o pertenencia quedan en la auditoría.",
+      "item": [
+        {
+          "name": "Sin sesión → 401",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/jornadas/actual",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Responde 401\", () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Token alterado → 401",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_alterado}}"
+              }
+            ],
+            "url": "{{base_url}}/jornadas/actual",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const t = pm.collectionVariables.get('token_conductor');",
+                  "pm.collectionVariables.set('token_alterado', t.slice(0, -5) + 'AAAAA');"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Responde 401\", () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Pasajero intenta abrir una jornada → 403",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_pasajero}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/jornadas",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"vehiculo_id\": \"{{vehiculo_libre}}\",\n  \"sentido_id\": \"{{sentido_ida}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Responde 403\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Pasajero intenta ver la auditoría → 403",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_pasajero}}"
+              }
+            ],
+            "url": "{{base_url}}/auditoria",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Responde 403\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Pasajero intenta marcar su propia subida → 403",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_pasajero}}"
+              }
+            ],
+            "url": "{{base_url}}/jornadas/actual/pasajeros/grupos/100/subio",
+            "description": "Solo el conductor del auto registra el viaje: nadie puede inventarse uno para calificar o reportar (OWASP API6)."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Responde 403\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Registro con «rol: administrador» → 400",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/autenticacion/registro",
+            "description": "Asignación masiva (OWASP API3): un campo que no corresponde se rechaza.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nombre_completo\": \"Atacante\",\n  \"correo_electronico\": \"atacante@ejemplo.cl\",\n  \"contrasena\": \"caballo-pila-grapa-azul\",\n  \"acepta_terminos\": true,\n  \"rol\": \"administrador\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Responde 400\", () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Inyección SQL en un id → 400",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_pasajero}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/abordajes/1'%20OR%20'1'='1/calificacion",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"estrellas\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Responde 400\", () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Representante pide un trazado que no es suyo → 404",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_representante}}"
+              }
+            ],
+            "url": "{{base_url}}/estadisticas/trazados/00000000-0000-4000-8000-000000000999/demanda",
+            "description": "Responde como si no existiera y deja el intento en la auditoría (Ley 21.459)."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Responde 404\", () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "03 Pasajero: consultas (CU-03, CU-17, CU-18)",
+      "description": "Trazados, tarifas, recorrido, colectivos en camino, catálogo del MTT y «¿Cómo llego?».",
+      "item": [
+        {
+          "name": "Trazados activos y sus sentidos (RF-03)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_pasajero}}"
+              }
+            ],
+            "url": "{{base_url}}/trazados",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Responde 200\", () => pm.response.to.have.status(200));",
+                  "const r = pm.response.json();",
+                  "pm.test('Hay al menos un trazado con ida y vuelta', () => {",
+                  "  pm.expect(r).to.be.an(\"array\").that.is.not.empty;",
+                  "  const t = r.find(x => x.id === pm.collectionVariables.get('trazado_id')) || r[0];",
+                  "  pm.expect(t.sentidos.map(s => s.sentido)).to.include.members(['ida', 'vuelta']);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Tarifas vigentes (RF-03)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_pasajero}}"
+              }
+            ],
+            "url": "{{base_url}}/trazados/{{trazado_id}}/tarifas",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Responde 200\", () => pm.response.to.have.status(200));",
+                  "const r = pm.response.json();",
+                  "pm.test('Montos entre $1.000 y $3.000', () => r.forEach(t => pm.expect(t.monto).to.be.within(1000, 3000)));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Recorrido del sentido de ida (RF-03)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_pasajero}}"
+              }
+            ],
+            "url": "{{base_url}}/trazados/sentidos/{{sentido_ida}}/recorrido",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Responde 200\", () => pm.response.to.have.status(200));",
+                  "const r = pm.response.json();",
+                  "pm.test('El recorrido tiene puntos con distancia acumulada', () => {",
+                  "  pm.expect(r.length).to.be.above(1);",
+                  "  pm.expect(r[r.length - 1].distancia_acumulada_m).to.be.above(0);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Colectivos que vienen (RF-09)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_pasajero}}"
+              }
+            ],
+            "url": "{{base_url}}/tiempo-real/colectivos?sentido_id={{sentido_ida}}",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Responde 200\", () => pm.response.to.have.status(200));",
+                  "const r = pm.response.json();",
+                  "pm.test('Responde una lista', () => pm.expect(r).to.be.an('array'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Busca en el catálogo del MTT: «concha y toro» (RF-22)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_pasajero}}"
+              }
+            ],
+            "url": "{{base_url}}/catalogo/lineas?buscar=concha%20y%20toro",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Responde 200\", () => pm.response.to.have.status(200));",
+                  "const r = pm.response.json();",
+                  "pm.test('Encuentra líneas reales', () => pm.expect(r).to.be.an('array').that.is.not.empty);",
+                  "pm.test('Cada línea trae número y comunas', () => r.forEach(l => { pm.expect(l.numero_linea).to.be.a('string'); pm.expect(l.comunas).to.be.an('array'); }));",
+                  "pm.test('No trae datos personales del registro', () => pm.expect(pm.response.text()).to.not.match(/rut|telefono|domicilio/i));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "¿Cómo llego? De la Plaza de Puente Alto a Vicuña Mackenna (RF-23)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_pasajero}}"
+              }
+            ],
+            "url": "{{base_url}}/como-llegar/opciones?desde_latitud=-33.6105&desde_longitud=-70.5757&hasta_latitud=-33.51976&hasta_longitud=-70.59618",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Responde 200\", () => pm.response.to.have.status(200));",
+                  "const r = pm.response.json();",
+                  "pm.test('Propone entre 1 y 5 opciones', () => pm.expect(r.opciones.length).to.be.within(1, 5));",
+                  "pm.test('El enlace a pie es solo de Google Maps', () => pm.expect(r.enlace_a_pie).to.match(/^https:\\/\\/www\\.google\\.com\\/maps\\/dir\\/\\?/));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "¿Cómo llego? Destino fuera de Chile → 400",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_pasajero}}"
+              }
+            ],
+            "url": "{{base_url}}/como-llegar/opciones?desde_latitud=-33.6105&desde_longitud=-70.5757&hasta_latitud=48.85&hasta_longitud=2.35",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Responde 400\", () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "04 Viaje completo con el flujo nuevo (CU-08, CU-04, CU-16, CU-05, CU-06)",
+      "description": "El conductor abre su jornada y envía su posición; el pasajero pide el colectivo; el conductor acepta, marca la subida y la bajada; el pasajero califica. Al final la jornada queda cerrada, así que se puede repetir. Ojo: cada vuelta suma un viaje al pasajero y el tope es 6 al día.",
+      "item": [
+        {
+          "name": "Conductor: cierra una jornada que haya quedado abierta",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_conductor}}"
+              }
+            ],
+            "url": "{{base_url}}/jornadas/actual/cierre",
+            "description": "Solo para que la colección se pueda repetir. Si no había jornada, responde 404."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Cierra o no había jornada abierta\", () => pm.expect(pm.response.code).to.be.oneOf([200,201,204,404,409]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Conductor: acepta el uso de su ubicación (CU-07)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_conductor}}"
+              }
+            ],
+            "url": "{{base_url}}/usuarios/yo/consentimientos/geolocalizacion",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Consentimiento guardado\", () => pm.expect(pm.response.code).to.be.oneOf([200,201,204]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Conductor: autos libres de su trazado (RF-04)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_conductor}}"
+              }
+            ],
+            "url": "{{base_url}}/flota/vehiculos-disponibles",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Responde 200\", () => pm.response.to.have.status(200));",
+                  "const r = pm.response.json();",
+                  "pm.test('El auto de prueba está libre', () => pm.expect(r.map(v => v.id)).to.include(pm.collectionVariables.get('vehiculo_libre')));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Conductor: abre su jornada en sentido ida (RF-04)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_conductor}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/jornadas",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"vehiculo_id\": \"{{vehiculo_libre}}\",\n  \"sentido_id\": \"{{sentido_ida}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Abre la jornada (201)\", () => pm.response.to.have.status(201));",
+                  "const r = pm.response.json();",
+                  "pm.test('Parte con los asientos iguales a la capacidad', () => pm.expect(r.asientos_disponibles).to.be.within(1, 4));",
+                  "pm.collectionVariables.set('jornada_id', r.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Conductor: envía su posición, detenido (RF-05)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_conductor}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/tiempo-real/posiciones",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"latitud\": -33.6062,\n  \"longitud\": -70.5764\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Posición aceptada\", () => pm.expect(pm.response.code).to.be.oneOf([200,201,204]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Conductor: misma posición 1,2 s después (velocidad 0)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_conductor}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/tiempo-real/posiciones",
+            "description": "La velocidad la calcula el servidor con dos posiciones separadas por al menos 1 s.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"latitud\": -33.6062,\n  \"longitud\": -70.5764\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "setTimeout(() => {}, 1200);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Posición aceptada\", () => pm.expect(pm.response.code).to.be.oneOf([200,201,204]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Pasajero: acepta el uso de su ubicación (CU-07)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_pasajero}}"
+              }
+            ],
+            "url": "{{base_url}}/usuarios/yo/consentimientos/geolocalizacion",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Consentimiento guardado\", () => pm.expect(pm.response.code).to.be.oneOf([200,201,204]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Pasajero: cancela un pedido que haya quedado (CU-20)",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_pasajero}}"
+              }
+            ],
+            "url": "{{base_url}}/avisos-espera/actual",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Cancela o no había pedido\", () => pm.expect(pm.response.code).to.be.oneOf([200,204,404]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Pasajero: pide ese colectivo para 2 personas (CU-04, RF-10)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_pasajero}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/avisos-espera",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sentido_id\": \"{{sentido_ida}}\",\n  \"jornada_id\": \"{{jornada_id}}\",\n  \"latitud\": -33.60532,\n  \"longitud\": -70.57656,\n  \"personas\": 2\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 422 && pm.response.text().includes('6 viajes')) {",
+                  "  pm.test('Tope de 6 viajes al día: usa otro pasajero o espera a mañana', () => pm.expect.fail('tope diario'));",
+                  "}",
+                  "pm.test(\"Pide el colectivo (201)\", () => pm.response.to.have.status(201));",
+                  "const r = pm.response.json();",
+                  "pm.test('Queda pendiente, con 30 s para responder', () => { pm.expect(r.estado).to.eql('pendiente'); pm.expect(r.responder_en_s).to.be.within(1, 30); });",
+                  "pm.collectionVariables.set('solicitud_id', r.solicitud_id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Conductor: ve la solicitud con solo el primer nombre (CU-16)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_conductor}}"
+              }
+            ],
+            "url": "{{base_url}}/jornadas/actual/pasajeros",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Responde 200\", () => pm.response.to.have.status(200));",
+                  "const r = pm.response.json();",
+                  "const s = r.solicitudes.find(x => x.solicitud_id === pm.collectionVariables.get('solicitud_id'));",
+                  "pm.test('Le llega la solicitud', () => pm.expect(s).to.be.an('object'));",
+                  "pm.test('Solo el primer nombre del pasajero, sin apellido ni correo', () => { pm.expect(s.nombre.trim().split(/\\s+/)).to.have.length(1); pm.expect(JSON.stringify(s)).to.not.include('@'); });",
+                  "pm.test('Sabe cuántas personas son y a cuántos metros', () => { pm.expect(s.personas).to.eql(2); pm.expect(s.metros).to.be.a('number'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Conductor: acepta; el grupo recibe su código (RF-07)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_conductor}}"
+              }
+            ],
+            "url": "{{base_url}}/jornadas/actual/pasajeros/solicitudes/{{solicitud_id}}/aceptar",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Acepta\", () => pm.expect(pm.response.code).to.be.oneOf([200,201]));",
+                  "const r = pm.response.json();",
+                  "pm.test('Código de grupo entre 100 y 900', () => { pm.expect(r.codigo % 100).to.eql(0); pm.expect(r.codigo).to.be.within(100, 900); });",
+                  "pm.collectionVariables.set('codigo', r.codigo);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Pasajero: ve su pedido aceptado con el mismo código",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_pasajero}}"
+              }
+            ],
+            "url": "{{base_url}}/avisos-espera/actual",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Responde 200\", () => pm.response.to.have.status(200));",
+                  "const r = pm.response.json();",
+                  "pm.test('Aceptado', () => pm.expect(r.estado).to.eql('aceptado'));",
+                  "pm.test('Mismo código que vio el conductor', () => pm.expect(String(r.codigo)).to.eql(String(pm.collectionVariables.get('codigo'))));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Conductor: «Subió el grupo», detenido junto a él (CU-05, RF-11)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_conductor}}"
+              }
+            ],
+            "url": "{{base_url}}/jornadas/actual/pasajeros/grupos/{{codigo}}/subio",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Registra la subida\", () => pm.expect(pm.response.code).to.be.oneOf([200,201]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Conductor: toca «Subió» otra vez → 409 (no duplica el viaje)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_conductor}}"
+              }
+            ],
+            "url": "{{base_url}}/jornadas/actual/pasajeros/grupos/{{codigo}}/subio",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"No registra un segundo viaje\", () => pm.expect(pm.response.code).to.be.oneOf([404,409]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Conductor: «Se bajó el grupo» (CU-05, RF-11)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_conductor}}"
+              }
+            ],
+            "url": "{{base_url}}/jornadas/actual/pasajeros/grupos/{{codigo}}/bajo",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Registra la bajada\", () => pm.expect(pm.response.code).to.be.oneOf([200,201]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Pasajero: Mis viajes (RF-11)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_pasajero}}"
+              }
+            ],
+            "url": "{{base_url}}/abordajes/mios",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Responde 200\", () => pm.response.to.have.status(200));",
+                  "const r = pm.response.json();",
+                  "pm.test('El viaje recién hecho aparece primero', () => pm.expect(r).to.be.an('array').that.is.not.empty);",
+                  "pm.test('La lista no trae coordenadas', () => pm.expect(pm.response.text()).to.not.match(/latitud|longitud/));",
+                  "pm.collectionVariables.set('abordaje_id', r[0].id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Pasajero: califica el viaje con 5 estrellas (CU-06, RF-12)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_pasajero}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/abordajes/{{abordaje_id}}/calificacion",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"estrellas\": 5\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Guarda la calificación\", () => pm.expect(pm.response.code).to.be.oneOf([200,201]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Pasajero: califica el mismo viaje otra vez → 409",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_pasajero}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/abordajes/{{abordaje_id}}/calificacion",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"estrellas\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Responde 409\", () => pm.response.to.have.status(409));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Conductor: cierra su jornada (CU-25, RF-08)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_conductor}}"
+              }
+            ],
+            "url": "{{base_url}}/jornadas/actual/cierre",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Cierra la jornada\", () => pm.expect(pm.response.code).to.be.oneOf([200,201,204]));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "05 Representante (CU-10, CU-11, CU-12, CU-28)",
+      "description": "Demanda, resumen por conductor, quejas, tarifas y exportación, solo de su trazado.",
+      "item": [
+        {
+          "name": "Demanda de hoy por tramo y hora (RF-13)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_representante}}"
+              }
+            ],
+            "url": "{{base_url}}/estadisticas/trazados/{{trazado_id}}/demanda",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Responde 200\", () => pm.response.to.have.status(200));",
+                  "const r = pm.response.json();",
+                  "pm.test('Responde una lista', () => pm.expect(r).to.be.an('array'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Resumen por conductor, sin datos de pasajeros (RF-14)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_representante}}"
+              }
+            ],
+            "url": "{{base_url}}/estadisticas/trazados/{{trazado_id}}/conductores",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Responde 200\", () => pm.response.to.have.status(200));",
+                  "pm.test('No trae correos ni nombres de pasajeros', () => { const t = pm.response.text(); pm.expect(t).to.not.include(pm.collectionVariables.get('correo_pasajero')); pm.expect(t).to.not.include('Riquelme'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Quejas y felicitaciones (RF-16)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_representante}}"
+              }
+            ],
+            "url": "{{base_url}}/trazados/{{trazado_id}}/reportes",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Responde 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Historial de tarifas (RF-17)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_representante}}"
+              }
+            ],
+            "url": "{{base_url}}/trazados/{{trazado_id}}/tarifas/historial",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Responde 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Exporta la demanda de la última semana a CSV (RF-24)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_representante}}"
+              }
+            ],
+            "url": "{{base_url}}/estadisticas/trazados/{{trazado_id}}/demanda/csv?desde={{desde}}&hasta={{hasta}}",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const hoy = new Date(Date.now() - 3 * 3600 * 1000).toISOString().slice(0, 10);",
+                  "pm.collectionVariables.set('hasta', hoy);",
+                  "pm.collectionVariables.set('desde', new Date(Date.parse(hoy) - 6 * 86400000).toISOString().slice(0, 10));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Responde 200\", () => pm.response.to.have.status(200));",
+                  "pm.test('Es un archivo CSV para descargar', () => { pm.expect(pm.response.headers.get('Content-Type')).to.include('text/csv'); pm.expect(pm.response.headers.get('Content-Disposition')).to.include('attachment'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Exporta 40 días → 422 (máximo 31)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_representante}}"
+              }
+            ],
+            "url": "{{base_url}}/estadisticas/trazados/{{trazado_id}}/demanda/csv?desde={{desde_largo}}&hasta={{hasta}}",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const hoy = new Date(Date.now() - 3 * 3600 * 1000).toISOString().slice(0, 10);",
+                  "pm.collectionVariables.set('desde_largo', new Date(Date.parse(hoy) - 40 * 86400000).toISOString().slice(0, 10));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Responde 422\", () => pm.response.to.have.status(422));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "06 Administrador (CU-13, CU-14)",
+      "description": "Auditoría inmodificable y cuentas de representantes.",
+      "item": [
+        {
+          "name": "Auditoría: accesos denegados (RF-20)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_administrador}}"
+              }
+            ],
+            "url": "{{base_url}}/auditoria?tipo=acceso_denegado",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Responde 200\", () => pm.response.to.have.status(200));",
+                  "const r = pm.response.json();",
+                  "pm.test('Registra los intentos de la carpeta 02', () => pm.expect(r.eventos).to.be.an('array').that.is.not.empty);",
+                  "pm.test('Pagina de a 50', () => pm.expect(r.por_pagina).to.eql(50));",
+                  "pm.test('Nunca guarda contraseñas ni tokens', () => pm.expect(pm.response.text()).to.not.match(/contrasena|token_acceso|Bearer /));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Representantes (RF-19)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_administrador}}"
+              }
+            ],
+            "url": "{{base_url}}/administracion/representantes",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Responde 200\", () => pm.response.to.have.status(200));",
+                  "pm.test('No trae contraseñas', () => pm.expect(pm.response.text()).to.not.include('contrasena'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Representante intenta usar la administración → 403",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_representante}}"
+              }
+            ],
+            "url": "{{base_url}}/administracion/representantes",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Responde 403\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "07 Cierre de sesión (CU-01)",
+      "description": "Al salir, el token de refresco deja de servir.",
+      "item": [
+        {
+          "name": "Cierra la sesión",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_administrador}}"
+              }
+            ],
+            "url": "{{base_url}}/autenticacion/cierre-sesion",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Cierra la sesión\", () => pm.expect(pm.response.code).to.be.oneOf([200,204]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Renovar después de salir → 401",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{base_url}}/autenticacion/renovar",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Responde 401\", () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -8,13 +8,13 @@ export class BuscarLineasDto {
   @IsString()
   @MinLength(2)
   @MaxLength(60)
-  @Matches(/^[\p{L}\p{N} .,'°#-]+$/u, { message: 'buscar solo admite letras, numeros y espacios' })
+  @Matches(/^[\p{L}\p{N} .,'°#-]+$/u, { message: 'La búsqueda solo admite letras, números y espacios' })
   buscar?: string;
 
   @IsOptional()
   @IsString()
   @MaxLength(60)
-  @Matches(/^[\p{L} .'-]+$/u, { message: 'comuna no es valida' })
+  @Matches(/^[\p{L} .'-]+$/u, { message: 'La comuna no es válida' })
   comuna?: string;
 
   @IsOptional()

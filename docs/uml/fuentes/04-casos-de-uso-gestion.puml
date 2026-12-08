@@ -1,0 +1,62 @@
+@startuml 04-casos-de-uso-gestion
+!include estilo.iuml
+left to right direction
+title Casos de uso de cuentas y gestión
+
+actor "Usuario" as U
+actor "Pasajero" as P
+actor "Conductor" as C
+actor "Representante\ndel trazado" as R
+actor "Administrador" as A
+
+P --|> U
+C --|> U
+R --|> U
+A --|> U
+
+rectangle "Sistema Integral para Colectivos" {
+  usecase CU01 as "CU-01 Iniciar y cerrar sesión
+  --
+  <size:11>punto de extensión:</size>
+  <size:11>5 intentos fallidos</size>"
+  usecase "CU-15 Editar perfil o\neliminar la cuenta" as CU15
+  usecase "CU-02 Registrarse" as CU02
+  usecase CU10 as "CU-10 Revisar la demanda
+  por tramo y por hora
+  --
+  <size:11>punto de extensión:</size>
+  <size:11>quiere el archivo</size>"
+  usecase "CU-11 Gestionar quejas\ny felicitaciones" as CU11
+  usecase "CU-12 Gestionar tarifas,\nautos y conductores" as CU12
+  usecase "CU-25 Cerrar la jornada" as CU25
+  usecase "CU-13 Crear trazados\ny representantes" as CU13
+  usecase "CU-14 Revisar la auditoría" as CU14
+
+  usecase "CU-27 Bloquear la cuenta\n15 minutos" as CU27
+  usecase "CU-19 Aceptar términos y\npolítica de privacidad" as CU19
+  usecase "CU-28 Exportar a CSV" as CU28
+  usecase "CU-29 Elegir una línea\ndel catálogo MTT" as CU29
+}
+
+U -- CU01
+U -- CU15
+P -- CU02
+R -- CU10
+R -- CU11
+R -- CU12
+R -- CU25
+A -- CU13
+A -- CU14
+
+CU01 <.. CU27 : <<extend>>\n[5 intentos fallidos]
+CU02 ..> CU19 : <<include>>
+CU10 <.. CU28 : <<extend>>\n[quiere el archivo]
+CU13 ..> CU29 : <<include>>
+
+legend right
+  Solo el pasajero puede eliminar su cuenta (CU-15).
+  El conductor también cierra su propia jornada (CU-25).
+  Cada representante ve solo su trazado y nunca la
+  identidad de los pasajeros.
+endlegend
+@enduml

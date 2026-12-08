@@ -78,6 +78,10 @@ bd.ubicaciones_vehiculos.createIndex({ registrada_en: 1 }, { expireAfterSeconds:
 // 2. avisos_espera
 //    "Estoy esperando": un punto sobre el recorrido, no un paradero.
 //    Un pasajero tiene como maximo un aviso. Caduca solo a los 20 minutos.
+//    Flujo nuevo (EVA 4): el aviso es una solicitud a un colectivo
+//    (jornada_id) o al primero que acepte (jornada_id null). El conductor
+//    tiene 30 s para aceptarla (responder_antes); al aceptar, el grupo
+//    recibe un codigo (100, 200...) que muestra al subir.
 //    Al cancelar o abordar NO se borra: se marca terminado_en y deja de
 //    mostrarse. Asi, si el pasajero vuelve a avisar dentro de esos 20
 //    minutos, se reactiva el mismo documento y la demanda no se cuenta
@@ -100,6 +104,13 @@ bd.createCollection('avisos_espera', {
         creado_en: { bsonType: 'date' },
         expira_en: { bsonType: 'date' },
         terminado_en: { bsonType: ['date', 'null'] },
+        solicitud_id: { bsonType: 'string', pattern: UUID },
+        jornada_id: { bsonType: ['string', 'null'], pattern: UUID },
+        estado: { enum: ['pendiente', 'aceptado', 'rechazado', 'vencido', 'a_bordo', 'no_estaba', 'cancelado'] },
+        responder_antes: { bsonType: 'date' },
+        rechazado_por: { bsonType: 'array', maxItems: 50, items: { bsonType: 'string', pattern: UUID } },
+        codigo: { bsonType: ['int', 'null'], minimum: 100, maximum: 900 },
+        aceptado_en: { bsonType: ['date', 'null'] },
       },
     },
   },
@@ -109,6 +120,12 @@ bd.avisos_espera.createIndex({ ubicacion: '2dsphere' });
 bd.avisos_espera.createIndex({ pasajero_id: 1 }, { unique: true });
 bd.avisos_espera.createIndex({ sentido_id: 1, distancia_ruta_m: 1 });
 bd.avisos_espera.createIndex({ expira_en: 1 }, { expireAfterSeconds: 0 });
+bd.avisos_espera.createIndex({ jornada_id: 1, estado: 1 });
+// Dos grupos aceptados por el mismo auto nunca tienen el mismo codigo.
+bd.avisos_espera.createIndex(
+  { jornada_id: 1, codigo: 1 },
+  { unique: true, partialFilterExpression: { estado: 'aceptado' }, name: 'codigo_unico_aceptado' },
+);
 
 // ---------------------------------------------------------------------
 // 3. registro_eventos

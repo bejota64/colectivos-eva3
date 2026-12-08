@@ -6,7 +6,9 @@ import {
   AbordajesControlador,
   AvisosControlador,
   AvisosRepresentanteControlador,
+  PasajerosConductorControlador,
 } from './abordajes.controlador';
+import { SolicitudesServicio } from './solicitudes.servicio';
 import { AbordajesRepositorio } from './abordajes.repositorio';
 import { AbordajesServicio } from './abordajes.servicio';
 import { AvisosRepresentanteServicio } from './avisos-representante.servicio';
@@ -17,7 +19,12 @@ import { DemandaRepositorio } from './demanda.repositorio';
 /** Capa de operacion: avisos de espera y "me subi". */
 @Module({
   imports: [JornadasModulo, TrazadosModulo, UsuariosModulo],
-  controllers: [AvisosControlador, AbordajesControlador, AvisosRepresentanteControlador],
+  controllers: [
+    AvisosControlador,
+    AbordajesControlador,
+    AvisosRepresentanteControlador,
+    PasajerosConductorControlador,
+  ],
   providers: [
     AbordajesRepositorio,
     AbordajesServicio,
@@ -25,6 +32,7 @@ import { DemandaRepositorio } from './demanda.repositorio';
     AvisosServicio,
     AvisosRepresentanteServicio,
     DemandaRepositorio,
+    SolicitudesServicio,
   ],
 })
 export class AbordajesModulo {}

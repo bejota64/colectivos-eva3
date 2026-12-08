@@ -1,0 +1,16 @@
+@startuml 18-estados-colectivo-en-el-mapa
+!include estilo.iuml
+!include estados-estilo.iuml
+title Diagrama de estados: colectivo en el mapa del pasajero
+
+[*] --> Visible : primera posición de la jornada
+state Visible : letrero con los asientos libres\ny los minutos de llegada
+state Atenuado : se ve apagado: la señal\npuede no estar al día
+state Oculto : no se muestra
+Visible --> Atenuado : más de 30 s sin señal
+Atenuado --> Visible : llega una posición nueva
+Atenuado --> Oculto : más de 2 min sin señal
+Oculto --> Visible : llega una posición nueva
+Oculto --> [*] : la jornada se cierra
+Visible --> [*] : la jornada se cierra
+@enduml

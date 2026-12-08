@@ -1,0 +1,40 @@
+' Estilo comun de los diagramas del proyecto (EVA 4).
+' Blanco y negro, con amarillo suave solo para lo nuevo de la EVA 4.
+skinparam {
+  DefaultFontName "Liberation Sans"
+  DefaultFontSize 14
+  DefaultFontColor #1F2023
+  BackgroundColor #FFFFFF
+  Shadowing false
+  RoundCorner 10
+  ArrowColor #2C2E33
+  ArrowFontSize 12
+  ArrowFontColor #45484F
+  ArrowThickness 1.1
+  TitleFontSize 20
+  TitleFontStyle bold
+  TitleFontColor #1F2023
+  CaptionFontSize 12
+  CaptionFontColor #5D6169
+  LegendBackgroundColor #FFFFFF
+  LegendBorderColor #8A8F98
+  LegendFontSize 12
+  NoteBackgroundColor #F4F5F7
+  NoteBorderColor #8A8F98
+  NoteFontSize 12
+  NoteFontColor #1F2023
+  ActorBorderColor #1F2023
+  ActorBackgroundColor #FFFFFF
+  ActorFontStyle bold
+  UsecaseBorderColor #1F2023
+  UsecaseBackgroundColor #FFFFFF
+  UsecaseBorderThickness 1.2
+  UsecaseStereotypeFontColor #5D6169
+  RectangleBorderColor #1F2023
+  RectangleBackgroundColor #FFFFFF
+  RectangleFontStyle bold
+  PackageBorderColor #8A8F98
+  PackageBackgroundColor #FFFFFF
+  PackageFontStyle bold
+  StereotypeFontSize 11
+}

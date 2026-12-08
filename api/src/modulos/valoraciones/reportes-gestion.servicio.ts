@@ -56,7 +56,7 @@ export class ReportesGestionServicio {
       gestionadoPor: representanteId,
     });
     if (!cambiado) {
-      throw new ConflictException('El reporte cambio mientras lo revisabas. Vuelve a cargarlo');
+      throw new ConflictException('El reporte cambió mientras lo revisabas. Vuelve a cargarlo');
     }
     await this.auditoria.registrar({
       tipo: 'cambio_estado_reporte',

@@ -40,13 +40,13 @@ export class RolesGuard implements CanActivate {
       .getRequest<{ usuario?: UsuarioSesion }>();
     if (rolesPermitidos && rolesPermitidos.length > 0) {
       if (!usuario || !rolesPermitidos.includes(usuario.rol)) {
-        throw new ForbiddenException('No tienes permiso para esta accion');
+        throw new ForbiddenException('No tienes permiso para esta acción');
       }
       return true;
     }
     if (usuario && this.reflector.getAllAndOverride<boolean>(CLAVE_AUTENTICADO, destinos)) {
       return true;
     }
-    throw new ForbiddenException('No tienes permiso para esta accion');
+    throw new ForbiddenException('No tienes permiso para esta acción');
   }
 }
