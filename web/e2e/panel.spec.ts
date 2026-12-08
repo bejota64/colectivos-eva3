@@ -103,11 +103,21 @@ test.describe('Panel del administrador (CU-13 y CU-14)', () => {
     await dialogo.getByRole('button', { name: 'Buscar' }).click();
     await dialogo.getByRole('button', { name: /Línea 4008/ }).click();
 
-    // Se ve el recorrido real y los datos vienen llenos desde el registro.
+    // Se ve el recorrido real, con su inicio y su final, y los datos vienen llenos con los lugares exactos del registro.
     await expect(dialogo.locator('.p-mapa-vista .leaflet-container')).toBeVisible();
+    await expect(dialogo.locator('.marcador-lugar-texto', { hasText: 'Inicio: Arturo Prat' })).toBeVisible();
+    await expect(dialogo.locator('.marcador-lugar-texto', { hasText: 'Final de la ida: Ramon Corvalan Melgarejo' })).toBeVisible();
+    await expect(dialogo.getByText(/Según el registro del MTT, la ida va desde/)).toBeVisible();
     await expect(dialogo.getByLabel('Código')).toHaveValue('4008');
-    await expect(dialogo.getByLabel('Origen de la ida')).toHaveValue('Arturo Prat');
+    await expect(dialogo.getByLabel('Origen de la ida')).toHaveValue('Arturo Prat, Puente Alto');
+    await expect(dialogo.getByLabel('Destino de la ida')).toHaveValue('Ramon Corvalan Melgarejo, Santiago');
     await expect(dialogo.getByRole('button', { name: 'Crear trazado' })).toBeDisabled();
+
+    // Con un código distinto del número de la línea, avisa qué deja de funcionar.
+    await dialogo.getByLabel('Código').fill('0001');
+    await expect(dialogo.getByText(/El código no coincide con el número de la línea \(4008\)/)).toBeVisible();
+    await dialogo.getByLabel('Código').fill('4008');
+    await expect(dialogo.getByText(/El código no coincide/)).toBeHidden();
 
     await dialogo.getByLabel('Representante').selectOption({ label: 'Marcela Vidal Rojas (representante2@colectivos.ejemplo.cl)' });
     await dialogo.getByRole('button', { name: 'Crear trazado' }).click();
@@ -117,9 +127,33 @@ test.describe('Panel del administrador (CU-13 y CU-14)', () => {
     await expect(fila).toContainText('Marcela Vidal Rojas');
     await expect(fila).toContainText('Activo');
     expect(estado.trazadosAdmin.find((t) => t.codigo === '4008')?.sentidos).toEqual([
-      { sentido: 'ida', origen: 'Arturo Prat', destino: 'Ramon Corvalan Melgarejo' },
-      { sentido: 'vuelta', origen: 'Ramon Corvalan Melgarejo', destino: 'Arturo Prat' },
+      { sentido: 'ida', origen: 'Arturo Prat, Puente Alto', destino: 'Ramon Corvalan Melgarejo, Santiago' },
+      { sentido: 'vuelta', origen: 'Ramon Corvalan Melgarejo, Santiago', destino: 'Arturo Prat, Puente Alto' },
     ]);
+    sinErrores();
+  });
+
+  test('dos pestañas: salir en una cierra la otra y entrar con otra cuenta se refleja en ambas (D-16)', async ({ page }) => {
+    const sinErrores = vigilarErrores(page);
+    const estado = await simularApi(page, { sesion: 'representante@colectivos.ejemplo.cl' });
+    await page.goto('/panel/');
+    await expect(page.getByRole('heading', { name: 'Resumen' })).toBeVisible();
+
+    // Otra pestaña del mismo navegador: misma cookie, la misma cuenta.
+    const otra = await page.context().newPage();
+    await simularApi(otra, {}, estado);
+    await otra.goto('/panel/');
+    await expect(otra.getByRole('heading', { name: 'Resumen' })).toBeVisible();
+
+    // Salir en la segunda cierra tambien la primera, sin esperar a que venza su token.
+    await otra.getByRole('button', { name: 'Cerrar sesión' }).click();
+    await expect(page.getByRole('heading', { name: 'Entrar al panel' })).toBeVisible();
+
+    // Entrar como administrador en la segunda: la primera pasa a esa cuenta en vez de quedar mezclada.
+    await entrar(otra, 'admin@colectivos.ejemplo.cl');
+    await expect(otra.getByRole('heading', { name: 'Trazados' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Trazados' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Resumen' })).toHaveCount(0);
     sinErrores();
   });
 

@@ -26,15 +26,20 @@ const TRAZADO: Trazado = {
   codigo: '4001',
   nombre: 'Los Lirios - Plaza',
   comuna: 'Puente Alto',
+  linea_catalogo_id: 17,
   sentidos: [],
 };
 
 describe('trazadoDeLinea', () => {
-  it('reconoce la linea que ya usa la app por su numero, sin importar mayusculas ni espacios', () => {
-    expect(trazadoDeLinea([TRAZADO], '4001')).toBe(TRAZADO);
-    expect(trazadoDeLinea([{ ...TRAZADO, codigo: 'e01 ' }], 'E01')).not.toBeNull();
-    expect(trazadoDeLinea([TRAZADO], '4002')).toBeNull();
+  it('reconoce la linea que ya usa la app por la linea del catalogo de la que salio', () => {
+    expect(trazadoDeLinea([TRAZADO], 17)).toBe(TRAZADO);
+    expect(trazadoDeLinea([TRAZADO], 18)).toBeNull();
     expect(trazadoDeLinea([TRAZADO], null)).toBeNull();
+  });
+
+  it('no confunde una linea real con un trazado que solo comparte el numero (H-03)', () => {
+    const ficticio: Trazado = { ...TRAZADO, codigo: '9001', linea_catalogo_id: null };
+    expect(trazadoDeLinea([ficticio], 641)).toBeNull();
   });
 });
 

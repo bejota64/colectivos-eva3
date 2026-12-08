@@ -7,6 +7,9 @@
  *   solo a /api/autenticacion; el codigo de la pagina no puede leerla.
  * - Si una peticion responde 401, se renueva la sesion UNA vez y se repite.
  *   Si varias peticiones fallan juntas, comparten la misma renovacion.
+ * - La cookie es una sola por navegador: si en otra pestaña se entra con
+ *   otra cuenta, la renovacion trae ESA cuenta. Entonces se avisa a la app
+ *   y la peticion, que era de la cuenta anterior, no se repite (D-16).
  */
 import type { Sesion } from './tipos';
 
@@ -32,9 +35,28 @@ interface Opciones {
 let tokenAcceso: string | null = null;
 let renovacionEnCurso: Promise<Sesion | null> | null = null;
 let alPerderSesion: (() => void) | null = null;
+let idUsuario: string | null = null;
+let alCambiarCuenta: ((sesion: Sesion) => void) | null = null;
+
+export const MENSAJE_OTRA_CUENTA = 'Entraste con otra cuenta en otra pestaña. Revisa con qué cuenta estás antes de seguir.';
 
 export function guardarToken(token: string | null): void {
   tokenAcceso = token;
+}
+
+/** La sesion avisa aqui que cuenta usa esta pestaña (null al salir). */
+export function fijarUsuario(id: string | null): void {
+  idUsuario = id;
+}
+
+/** Cuenta con que esta esta pestaña, o null si no hay sesion. */
+export function usuarioActual(): string | null {
+  return idUsuario;
+}
+
+/** Que hacer si al renovar resulta ser otra cuenta: se entro con otra en otra pestaña. */
+export function cuandoCambieLaCuenta(accion: (sesion: Sesion) => void): void {
+  alCambiarCuenta = accion;
 }
 
 /** La app avisa aqui que hacer cuando la sesion ya no se puede renovar. */
@@ -113,10 +135,16 @@ export function renovarSesion(): Promise<Sesion | null> {
         });
         if (!respuesta.ok) {
           guardarToken(null);
+          idUsuario = null;
           return null;
         }
         const sesion = (await respuesta.json()) as Sesion;
         guardarToken(sesion.token_acceso);
+        const anterior = idUsuario;
+        idUsuario = sesion.usuario.id;
+        if (anterior !== null && anterior !== sesion.usuario.id) {
+          alCambiarCuenta?.(sesion);
+        }
         return sesion;
       } catch {
         return null;
@@ -133,10 +161,15 @@ async function pedir(ruta: string, opciones: Opciones = {}): Promise<Response> {
   let respuesta = await enviar(url, opciones);
   const esAutenticacion = ruta.startsWith('/autenticacion/');
   if (respuesta.status === 401 && !esAutenticacion) {
+    const antes = idUsuario;
     const sesion = await renovarSesion();
     if (!sesion) {
       alPerderSesion?.();
       throw new ErrorApi(401, 'Tu sesión terminó. Vuelve a entrar.');
+    }
+    if (antes !== null && sesion.usuario.id !== antes) {
+      // La peticion era de la otra cuenta: no se repite con esta.
+      throw new ErrorApi(401, MENSAJE_OTRA_CUENTA);
     }
     respuesta = await enviar(url, opciones);
   }

@@ -255,4 +255,5 @@
 }
 .p-linea-elegida > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .p-linea-elegida span { font-size: 14px; color: var(--texto-2); }
-.p-mapa-vista { height: 220px; border-radius: 12px; overflow: hidden; border: 1px solid var(--borde); }
+.p-mapa-vista { height: 260px; border-radius: 12px; overflow: hidden; border: 1px solid var(--borde); }
+.p-nota-recorrido { margin: -4px 0 0; color: var(--texto-2); font-size: 14px; }

@@ -76,6 +76,7 @@ function FormularioRegistro() {
   const [error, setError] = useState('');
   const [enviando, setEnviando] = useState(false);
   const [verPrivacidad, setVerPrivacidad] = useState(false);
+  const [verTerminos, setVerTerminos] = useState(false);
 
   /** Mismas reglas que RegistroDto de la API, para avisar antes de enviar. */
   function revisar(): string {
@@ -134,7 +135,11 @@ function FormularioRegistro() {
       <label className="casilla">
         <input type="checkbox" checked={acepta} onChange={(e) => setAcepta(e.target.checked)} required />
         <span>
-          Acepto los términos de uso y la{' '}
+          Acepto los{' '}
+          <button type="button" className="boton-enlace" onClick={() => setVerTerminos(true)}>
+            términos de uso
+          </button>{' '}
+          y la{' '}
           <button type="button" className="boton-enlace" onClick={() => setVerPrivacidad(true)}>
             política de privacidad
           </button>
@@ -145,7 +150,43 @@ function FormularioRegistro() {
         {enviando ? 'Creando tu cuenta…' : 'Crear cuenta'}
       </button>
       <PoliticaPrivacidad abierta={verPrivacidad} alCerrar={() => setVerPrivacidad(false)} />
+      <TerminosUso abierta={verTerminos} alCerrar={() => setVerTerminos(false)} />
     </form>
+  );
+}
+
+/**
+ * Terminos de uso en lenguaje simple (R-24, H-10). Antes la casilla los
+ * nombraba pero no habia nada que leer. Version completa: anexo del informe.
+ */
+export function TerminosUso({ abierta, alCerrar }: { abierta: boolean; alCerrar(): void }) {
+  return (
+    <Dialogo abierto={abierta} alCerrar={alCerrar} titulo="Términos de uso">
+      <div className="texto-legal">
+        <p>
+          <b>El servicio:</b> te muestra dónde vienen los colectivos de la línea, cuántos asientos
+          traen y cuánto falta, y te deja avisar que esperas. Lo ofrece la asociación de tu línea.
+        </p>
+        <p>
+          <b>Son estimaciones:</b> la posición y los minutos dependen del GPS y de la señal del
+          conductor. La app no garantiza que el colectivo se detenga ni que haya asiento.
+        </p>
+        <p>
+          <b>Uso correcto:</b> no avises si no vas a esperar, no envíes reportes falsos ni ofensivos y
+          no intentes entrar a cuentas ajenas. Tu cuenta es personal.
+        </p>
+        <p>
+          <b>Pago:</b> la app no cobra nada. El pasaje se paga al conductor, como siempre.
+        </p>
+        <p>
+          <b>Cambios:</b> si estos términos cambian, te los volvemos a mostrar. Puedes eliminar tu
+          cuenta cuando quieras desde Mi cuenta.
+        </p>
+      </div>
+      <button type="button" className="boton boton-oscuro boton-ancho" onClick={alCerrar}>
+        Entendido
+      </button>
+    </Dialogo>
   );
 }
 

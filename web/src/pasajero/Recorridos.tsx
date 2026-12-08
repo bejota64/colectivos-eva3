@@ -5,7 +5,7 @@
  */
 import { useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router';
-import { LocateFixed, Search } from 'lucide-react';
+import { LocateFixed, Search, Signpost } from 'lucide-react';
 import { api } from '../comun/api';
 import { MensajeError } from '../comun/componentes/Formulario';
 import { Cargando } from '../comun/componentes/OtraApp';
@@ -142,6 +142,13 @@ export function Recorridos() {
           </button>
         </div>
       </section>
+
+      {!buscar && !comuna && !cercanas && (
+        <Link className="boton boton-texto recorridos-como-llegar" to="/como-llegar">
+          <Signpost size={18} aria-hidden="true" />
+          ¿Sabes a dónde vas? Te decimos cómo llegar
+        </Link>
+      )}
 
       <MensajeError>{lineas.error || errorCerca}</MensajeError>
       {lineas.cargando && (buscar || comuna) && !cercanas && <Cargando texto="Buscando recorridos…" />}

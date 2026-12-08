@@ -23,9 +23,10 @@ export function iniciarApp(app: ReactNode, base: string): void {
   createRoot(raiz).render(
     <StrictMode>
       <BrowserRouter basename={base}>
-        <ProveedorSesion>
-          <ProveedorNotificaciones>{app}</ProveedorNotificaciones>
-        </ProveedorSesion>
+        {/* Notificaciones por fuera: la sesion las usa para avisar un cambio de cuenta. */}
+        <ProveedorNotificaciones>
+          <ProveedorSesion>{app}</ProveedorSesion>
+        </ProveedorNotificaciones>
       </BrowserRouter>
     </StrictMode>,
   );

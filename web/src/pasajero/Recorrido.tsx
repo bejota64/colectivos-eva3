@@ -37,7 +37,7 @@ export function Recorrido() {
               {linea.flota_vigente ? `${linea.flota_vigente} autos inscritos. ` : ''}
               Folio {linea.folio}.
             </p>
-            {trazadoDeLinea(trazados.datos ?? [], linea.numero_linea) ? (
+            {trazadoDeLinea(trazados.datos ?? [], linea.id) ? (
               <p className="aviso-catalogo aviso-catalogo-app">
                 <BusFront size={18} aria-hidden="true" />
                 Esta línea usa la aplicación: en el inicio puedes ver dónde vienen sus colectivos.

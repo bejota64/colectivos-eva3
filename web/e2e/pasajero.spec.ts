@@ -3,9 +3,9 @@ import { simularApi } from './api-simulada';
 import { entrar, vigilarErrores } from './ayudas';
 
 test.describe('App del pasajero', () => {
-  test('entra, avisa que espera, se sube, se baja y califica el viaje', async ({ page }) => {
+  test('entra, pide el primero que venga, recibe su código, el conductor lo sube y lo baja, y califica', async ({ page }) => {
     const sinErrores = vigilarErrores(page);
-    await simularApi(page);
+    const estado = await simularApi(page);
     await page.goto('/');
     await expect(page.getByRole('heading', { name: 'Mira dónde viene tu colectivo' })).toBeVisible();
     await entrar(page, 'pasajero1@colectivos.ejemplo.cl');
@@ -18,30 +18,63 @@ test.describe('App del pasajero', () => {
 
     // Sin <input type="radio">: en Android tocarlos abria el teclado.
     await expect(page.locator('input[type="radio"]')).toHaveCount(0);
-    await page.getByRole('radio', { name: '2' }).click();
-    await expect(page.getByRole('radio', { name: '2' })).toHaveAttribute('aria-checked', 'true');
-    await page.getByRole('button', { name: /^Estoy esperando/ }).click();
+    await page.getByRole('radio', { name: '2', exact: true }).click();
+    await expect(page.getByRole('radio', { name: '2', exact: true })).toHaveAttribute('aria-checked', 'true');
+    await page.getByRole('button', { name: /^Avisar al conductor/ }).click();
     const permiso = page.getByRole('dialog', { name: '¿Nos dejas usar tu ubicación?' });
-    await expect(permiso).toContainText('Se borra a los 20 minutos');
     await permiso.getByRole('button', { name: 'Aceptar' }).click();
 
-    // Con la ubicacion, el aviso sale solo y aparecen los minutos.
-    await expect(page.getByText('Avisaste que esperas')).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'El más cercano llega en 4 min' })).toBeVisible();
-    await expect(page.getByText(/Avisaste por 2 personas\. Tu aviso vence en 15 minutos/)).toBeVisible();
-    // Mientras espera no puede cambiar de sentido por error.
+    // Con la ubicacion, el aviso sale solo: espera que un conductor acepte (30 s).
+    await expect(page.getByRole('heading', { name: 'Esperando que un colectivo acepte' })).toBeVisible();
+    await expect(page.getByText('Pediste para 2 personas.')).toBeVisible();
+    expect(estado.solicitud).toMatchObject({ jornada_id: null, personas: 2 });
+    // Mientras tanto no puede cambiar de sentido por error.
     await expect(page.getByRole('button', { name: 'A la Plaza' })).toBeDisabled();
 
-    await page.getByRole('button', { name: /Me subí al ZZZZ01/ }).click();
-    await expect(page.getByRole('heading', { name: 'Vas en el ZZZZ01' })).toBeVisible();
+    // El conductor del ZZZZ01 acepta: aparece el código del grupo.
+    if (!estado.solicitud) throw new Error('sin solicitud');
+    Object.assign(estado.solicitud, { estado: 'aceptado', jornada_id: 'j-1', codigo: 200 });
+    await expect(page.getByLabel('Tu código es 200')).toBeVisible();
+    await expect(page.getByText('El ZZZZ01 te va a buscar')).toBeVisible();
 
-    await page.getByRole('button', { name: /Ya bajé/ }).click();
+    // El conductor marca la subida: el pasajero no toca nada.
+    estado.solicitud.estado = 'a_bordo';
+    await expect(page.getByRole('heading', { name: 'Vas en el ZZZZ01' })).toBeVisible();
+    await expect(page.getByText('No tienes que hacer nada más.')).toBeVisible();
+
+    // Y la bajada: puede calificar si quiere.
+    estado.solicitud.estado = 'bajado';
     const calificar = page.getByRole('dialog', { name: 'Califica tu viaje' });
     await calificar.getByRole('radio', { name: '5 estrellas' }).check({ force: true });
     await calificar.getByRole('button', { name: 'Enviar calificación' }).click();
     await expect(calificar.getByLabel('Calificaste con 5 de 5 estrellas')).toBeVisible();
     await calificar.getByRole('button', { name: 'Listo' }).click();
-    await expect(page.getByRole('button', { name: /^Estoy esperando/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Avisar al conductor/ })).toBeVisible();
+    sinErrores();
+  });
+
+  test('«Vienen hacia ti»: elige un colectivo, el lleno no se puede pedir, y si no lo aceptan vuelve a la lista', async ({ page, context }) => {
+    const sinErrores = vigilarErrores(page);
+    await context.grantPermissions(['geolocation']);
+    const estado = await simularApi(page, { sesion: 'pasajero1@colectivos.ejemplo.cl' });
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Mostrar mi ubicación' }).click();
+    await page.getByRole('dialog', { name: '¿Nos dejas usar tu ubicación?' }).getByRole('button', { name: 'Aceptar' }).click();
+
+    const lista = page.getByRole('radiogroup', { name: 'Vienen hacia ti' });
+    await expect(lista.getByRole('radio', { name: /El primero que venga/ })).toHaveAttribute('aria-checked', 'true');
+    await expect(lista.getByRole('radio', { name: /ZZ9903.*Va lleno/ })).toBeDisabled();
+    await lista.getByRole('radio', { name: /ZZZZ02/ }).click();
+    // El ZZZZ02 trae 1 asiento: no se puede pedir para 2.
+    await expect(page.getByRole('radio', { name: '2', exact: true })).toBeDisabled();
+    await page.getByRole('button', { name: /^Avisar al conductor/ }).click();
+    await expect(page.getByRole('heading', { name: 'Esperando que el ZZZZ02 acepte' })).toBeVisible();
+    expect(estado.solicitud).toMatchObject({ jornada_id: 'j-2', personas: 1 });
+
+    if (!estado.solicitud) throw new Error('sin solicitud');
+    estado.solicitud.estado = 'rechazado';
+    await expect(page.getByText('El conductor no puede llevarte. Elige otro colectivo')).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Avisar al conductor/ })).toBeVisible();
     sinErrores();
   });
 
@@ -131,7 +164,7 @@ test.describe('App del pasajero', () => {
   test('en el celular baja el panel para ver el mapa, con un toque o deslizando, y lo vuelve a subir', async ({ page }) => {
     await simularApi(page, { sesion: 'pasajero1@colectivos.ejemplo.cl' });
     await page.goto('/');
-    const esperar = page.getByRole('button', { name: /^Estoy esperando/ });
+    const esperar = page.getByRole('button', { name: /^Avisar al conductor/ });
     await expect(esperar).toBeVisible();
     const altoAbierta = (await page.locator('.hoja').boundingBox())?.height ?? 0;
 
@@ -173,15 +206,21 @@ test.describe('App del pasajero', () => {
     sinErrores();
   });
 
-  test('cuando el aviso vence (15 min) vuelve al inicio y se lo dice', async ({ page }) => {
-    await simularApi(page, { sesion: 'pasajero1@colectivos.ejemplo.cl' });
+  test('si nadie acepta en 30 s vuelve a la lista y lo dice; al recargar no pierde el viaje (D-15)', async ({ page }) => {
+    const estado = await simularApi(page, { sesion: 'pasajero1@colectivos.ejemplo.cl' });
     await page.goto('/');
-    await page.getByRole('button', { name: /^Estoy esperando/ }).click();
+    await page.getByRole('button', { name: /^Avisar al conductor/ }).click();
     await page.getByRole('dialog', { name: '¿Nos dejas usar tu ubicación?' }).getByRole('button', { name: 'Aceptar' }).click();
-    await expect(page.getByText('Avisaste que esperas')).toBeVisible();
-    await page.clock.fastForward('16:00');
-    await expect(page.getByText(/Tu aviso venció/)).toBeVisible();
-    await expect(page.getByRole('button', { name: /^Estoy esperando/ })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Esperando que un colectivo acepte' })).toBeVisible();
+
+    // Recargar la pagina retoma la espera desde la API.
+    await page.reload();
+    await expect(page.getByRole('heading', { name: 'Esperando que un colectivo acepte' })).toBeVisible();
+
+    if (!estado.solicitud) throw new Error('sin solicitud');
+    estado.solicitud.estado = 'vencido';
+    await expect(page.getByText(/Nadie respondió a tiempo/)).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Avisar al conductor/ })).toBeVisible();
   });
 
   test('cambia de sentido con un toque y el letrero muestra el nuevo destino', async ({ page }) => {
@@ -239,6 +278,86 @@ test.describe('App del pasajero', () => {
     // La vuelta tiene sus propias calles.
     await page.getByRole('button', { name: 'Hacia Arturo Prat' }).click();
     await expect(calles.first()).toContainText('Doctor Ramon Corvalan');
+    sinErrores();
+  });
+
+  test('«¿Cómo llego?»: busca el destino, parte desde su ubicación y ve el viaje paso a paso', async ({ page }) => {
+    const sinErrores = vigilarErrores(page);
+    await simularApi(page, { sesion: 'pasajero1@colectivos.ejemplo.cl' });
+    await page.goto('/');
+    await page.getByRole('link', { name: '¿Cómo llego?' }).click();
+    await expect(page.getByRole('heading', { name: '¿Cómo llego?' })).toBeVisible();
+
+    // El buscador del destino ya esta abierto; busca solo al tocar «Buscar».
+    const hasta = page.getByRole('searchbox', { name: 'Hasta' });
+    await expect(hasta).toBeFocused();
+    await hasta.fill('calle ejemplo');
+    await page.getByRole('button', { name: 'Buscar' }).click();
+    await expect(page.getByText('Direcciones: © colaboradores de OpenStreetMap')).toBeVisible();
+    await page.getByRole('button', { name: /Calle Ejemplo 123/ }).click();
+
+    // Sin el permiso todavia: lo pide antes de usar la ubicacion como punto de partida.
+    await page.getByRole('dialog', { name: '¿Nos dejas usar tu ubicación?' }).getByRole('button', { name: 'Aceptar' }).click();
+    await expect(page.getByText('2 formas de llegar con un solo colectivo')).toBeVisible();
+    const primera = page.locator('.viaje-opcion').first();
+    await expect(primera).toContainText('4008');
+    await expect(primera).toContainText('+2');
+    await expect(primera).toContainText('12 min');
+    await expect(primera).toContainText('Puedes ver dónde viene');
+    // Los puntos quedan en la direccion: se puede recargar o volver atras.
+    await expect(page).toHaveURL(/hasta=-33\.57900%2C-70\.58350/);
+    // Su ubicacion, redondeada a unos 10 m.
+    await expect(page).toHaveURL(/desde=-33\.6012%2C-70\.5774&/);
+
+    await primera.click();
+    await expect(page.getByRole('heading', { name: 'Unos 12 minutos hasta Calle Ejemplo 123' })).toBeVisible();
+    await expect(page.getByText('Sales desde donde estás')).toBeVisible();
+    await expect(page.getByText('Camina 140 m hacia el sur')).toBeVisible();
+    await expect(page.getByText('Toma cualquiera de estas líneas')).toBeVisible();
+    await expect(page.getByText('Viaja 2,5 km')).toBeVisible();
+    await expect(page.getByText('Camina 310 m hacia el noroeste')).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Ver las calles en Google Maps' }).first()).toHaveAttribute(
+      'href',
+      /^https:\/\/www\.google\.com\/maps\/dir\/\?api=1&origin=-33\.601200,-70\.577400&/,
+    );
+    // En el mapa: el tramo en colectivo, las dos caminatas y el origen y el destino.
+    await expect(page.locator('.viaje-mapa .marcador-extremo')).toHaveCount(2);
+    await expect(page.locator('.viaje-mapa .marcador-lugar-texto')).toHaveText(['Súbete aquí', 'Bájate aquí']);
+
+    // «Atrás» vuelve a la lista sin buscar de nuevo.
+    await page.goBack();
+    await expect(page.getByText('2 formas de llegar con un solo colectivo')).toBeVisible();
+
+    // La 4008 usa la app: lleva al mapa con esa linea.
+    await primera.click();
+    await page.getByRole('button', { name: 'Ver dónde viene la 4008' }).click();
+    await expect(page.getByRole('button', { name: 'Al Hospital' })).toHaveAttribute('aria-pressed', 'true');
+    sinErrores();
+  });
+
+  test('«¿Cómo llego?»: si no encuentra el lugar lo elige en el mapa, y si está cerca le dice que camine', async ({ page }) => {
+    const sinErrores = vigilarErrores(page);
+    await simularApi(page, { sesion: 'pasajero1@colectivos.ejemplo.cl' });
+    await page.addInitScript(() => window.localStorage.setItem('colectivos.ubicacion', 'aceptada'));
+    await page.goto('/como-llegar');
+
+    await page.getByRole('searchbox', { name: 'Hasta' }).fill('donde la tía <b>');
+    await page.getByRole('button', { name: 'Buscar' }).click();
+    await expect(page.getByText('No encontramos «donde la tía b». Prueba con la calle y el número, o elige el punto en el mapa.')).toBeVisible();
+
+    await page.getByRole('button', { name: 'Elegir en el mapa' }).click();
+    const elegir = page.getByRole('dialog', { name: 'Elige a dónde vas' });
+    await expect(elegir.locator('.leaflet-container')).toBeVisible();
+    await elegir.getByRole('button', { name: 'Usar este punto' }).click();
+    await expect(page.getByText('Punto elegido en el mapa')).toBeVisible();
+    await expect(page.getByText('Tu ubicación', { exact: true })).toBeVisible();
+    await expect(page.getByText('2 formas de llegar con un solo colectivo')).toBeVisible();
+
+    // A menos de 400 m no propone colectivo.
+    await page.goto('/como-llegar?desde=-33.60120,-70.57740&desde_nombre=Tu+ubicación&hasta=-33.60300,-70.57700&hasta_nombre=Kiosco');
+    await expect(page.getByRole('heading', { name: 'Está cerca: mejor camina' })).toBeVisible();
+    await expect(page.getByText('Son 200 m, unos 3 minutos a pie.')).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Ver el camino en Google Maps' })).toHaveAttribute('href', /travelmode=walking$/);
     sinErrores();
   });
 
@@ -343,7 +462,7 @@ test.describe('Pasajero lejos del recorrido (en la casa o en la sala de clases)'
     });
     await simularApi(page, { sesion: 'pasajero1@colectivos.ejemplo.cl' });
     await page.goto('/');
-    await page.getByRole('button', { name: /^Estoy esperando/ }).click();
+    await page.getByRole('button', { name: /^Avisar al conductor/ }).click();
     await page.getByRole('dialog', { name: '¿Nos dejas usar tu ubicación?' }).getByRole('button', { name: 'Aceptar' }).click();
 
     // No se manda el aviso: se explica que hay que estar en el recorrido.
@@ -364,10 +483,9 @@ test.describe('Pasajero lejos del recorrido (en la casa o en la sala de clases)'
     await page.getByRole('button', { name: 'Simular mi ubicación (demostración)' }).click();
     await expect(page.getByRole('status').filter({ hasText: 'Ubicación simulada (demostración)' })).toBeVisible();
 
-    await page.getByRole('button', { name: /^Estoy esperando/ }).click();
+    await page.getByRole('button', { name: /^Avisar al conductor/ }).click();
     await page.getByRole('dialog', { name: '¿Nos dejas usar tu ubicación?' }).getByRole('button', { name: 'Aceptar' }).click();
-    await expect(page.getByText('Avisaste que esperas')).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'El más cercano llega en 4 min' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Esperando que un colectivo acepte' })).toBeVisible();
 
     // Se recuerda al recargar, y se quita con un toque.
     await page.reload();

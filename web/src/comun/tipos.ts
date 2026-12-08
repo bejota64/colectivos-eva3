@@ -33,6 +33,8 @@ export interface Trazado {
   codigo: string;
   nombre: string;
   comuna: string;
+  /** Linea del catalogo de la que salio el trazado; null si no salio del catalogo. */
+  linea_catalogo_id: number | null;
   sentidos: Sentido[];
 }
 
@@ -62,8 +64,10 @@ export interface ColectivoEnRuta {
   actualizado_hace_s: number;
   /** La ultima senal tiene mas de 30 segundos: se muestra atenuado. */
   atenuado: boolean;
-  /** null si el pasajero no compartio su ubicacion o si el colectivo ya paso. */
+  /** null si el pasajero no compartio su ubicacion o si el colectivo ya paso; 0 si esta llegando. */
   minutos_estimados: number | null;
+  /** Flujo nuevo: false si ya paso por donde esta el pasajero; null sin su ubicacion. */
+  viene_hacia_ti?: boolean | null;
 }
 
 export interface AvisoCreado {
@@ -71,6 +75,81 @@ export interface AvisoCreado {
   personas: number;
   expira_en: string;
   reactivado: boolean;
+  solicitud_id: string;
+  /** null = «el primero que venga». */
+  jornada_id: string | null;
+  estado: 'pendiente';
+  responder_antes: string;
+  /** Segundos para que el conductor responda, segun el reloj del servidor. */
+  responder_en_s: number;
+}
+
+// ---------- Flujo nuevo (EVA 4): pedir colectivo, codigo de grupo ----------
+
+/** Lo que la app del pasajero muestra al abrirse: GET /avisos-espera/actual. */
+export type ViajeActual =
+  | { estado: 'ninguno' }
+  | {
+      estado: 'pendiente' | 'aceptado' | 'rechazado' | 'vencido' | 'no_estaba';
+      solicitud_id: string | null;
+      jornada_id: string | null;
+      sentido_id: string;
+      codigo: number | null;
+      personas: number;
+      responder_antes: string | null;
+      responder_en_s: number | null;
+      expira_en: string;
+    }
+  | {
+      estado: 'a_bordo' | 'bajado';
+      abordaje_id: string;
+      patente: string;
+      sentido_id: string;
+      codigo: number;
+      personas: number;
+      abordado_en: string;
+      bajado_en: string | null;
+    };
+
+export interface SolicitudConductor {
+  solicitud_id: string;
+  nombre: string;
+  personas: number;
+  para_este_auto: boolean;
+  metros: number | null;
+  /** Metros por el recorrido (negativo si el auto ya paso). */
+  metros_ruta: number | null;
+  latitud: number;
+  longitud: number;
+  responder_antes: string;
+  /** Segundos que quedan, segun el reloj del servidor (la hora del celular puede estar mal). */
+  responder_en_s: number;
+}
+
+export interface GrupoEsperando {
+  codigo: number;
+  nombre: string;
+  personas: number;
+  metros: number | null;
+  metros_ruta: number | null;
+  latitud: number;
+  longitud: number;
+  puede_marcar: boolean;
+}
+
+export interface GrupoABordo {
+  codigo: number;
+  personas: number;
+  nombre: string;
+}
+
+/** GET /jornadas/actual/pasajeros: lo que ve el conductor. */
+export interface PanelPasajeros {
+  asientos_disponibles: number;
+  asientos_libres: number;
+  solicitudes: SolicitudConductor[];
+  te_esperan: GrupoEsperando[];
+  a_bordo: GrupoABordo[];
 }
 
 export interface Abordaje {
@@ -118,6 +197,15 @@ export interface VehiculoDisponible {
   marca: string;
   modelo: string;
   capacidad: number;
+}
+
+/** Lo que responde la API al aceptar una posicion del conductor. */
+export interface RespuestaPosicion {
+  distancia_ruta_m: number;
+  numero_tramo: number;
+  velocidad_kmh: number;
+  /** Lo que falta para el final del recorrido del sentido actual. */
+  metros_al_terminal: number;
 }
 
 export interface EsperaAdelante {
@@ -307,4 +395,66 @@ export interface RepresentanteAdministracion {
   activo: boolean;
   creado_en?: string;
   trazados: { id: string; codigo: string; nombre: string; activo: boolean }[];
+}
+
+// ---------- «Cómo llegar» (EVA 4): un colectivo, sin trasbordos ----------
+
+export interface LugarEncontrado {
+  nombre: string;
+  /** Comuna o sector, para distinguir dos lugares con el mismo nombre. */
+  detalle: string | null;
+  latitud: number;
+  longitud: number;
+  /** osm = buscador de OpenStreetMap; catalogo = terminal de una linea. */
+  fuente: 'osm' | 'catalogo';
+}
+
+export interface LugaresEncontrados {
+  lugares: LugarEncontrado[];
+  /** Texto de atribucion de OpenStreetMap, cuando hay resultados suyos. */
+  atribucion: string | null;
+}
+
+export type Rumbo = 'norte' | 'noreste' | 'este' | 'sureste' | 'sur' | 'suroeste' | 'oeste' | 'noroeste';
+
+/** Donde se toma o se deja el colectivo, y la caminata hasta ahi (o desde ahi). */
+export interface PuntoDeViaje {
+  latitud: number;
+  longitud: number;
+  caminar_m: number;
+  minutos_a_pie: number;
+  rumbo: Rumbo;
+  /** Google Maps a pie, calle por calle. Lo abre la persona; la app no lo consulta. */
+  enlace_a_pie: string;
+}
+
+export interface LineaDeOpcion {
+  id: number;
+  numero: string;
+  nombre: string;
+  /** La linea usa la aplicacion: se puede ver donde vienen sus autos. */
+  en_app: boolean;
+  trazado_id: string | null;
+  sentido_id: string | null;
+}
+
+export interface OpcionViaje {
+  /** Lineas que se toman y se dejan en el mismo lugar (las de la app primero). */
+  lineas: LineaDeOpcion[];
+  en_app: boolean;
+  hacia: string;
+  subida: PuntoDeViaje;
+  bajada: PuntoDeViaje;
+  viaje_m: number;
+  minutos_viaje: number;
+  minutos_total: number;
+  /** Puntos del recorrido entre la subida y la bajada, como [latitud, longitud]. */
+  tramo: [number, number][];
+}
+
+export interface OpcionesViaje {
+  a_pie_m: number;
+  minutos_a_pie: number;
+  enlace_a_pie: string;
+  opciones: OpcionViaje[];
 }

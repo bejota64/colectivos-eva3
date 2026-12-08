@@ -2,6 +2,7 @@ import { Navigate, Route, Routes } from 'react-router';
 import { Cargando, OtraApp } from '../comun/componentes/OtraApp';
 import { useSesion } from '../comun/sesion';
 import { Acceso } from './Acceso';
+import { ComoLlegar } from './ComoLlegar';
 import { Cuenta } from './Cuenta';
 import { Inicio } from './Inicio';
 import { Recorrido } from './Recorrido';
@@ -26,6 +27,7 @@ export function App() {
       <Route path="cuenta" element={<Cuenta />} />
       <Route path="recorridos" element={<Recorridos />} />
       <Route path="recorridos/:id" element={<Recorrido />} />
+      <Route path="como-llegar" element={<ComoLlegar />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   );

@@ -158,3 +158,71 @@
   font-weight: 700; font-size: 17px;
 }
 .c-sentidos button[aria-pressed='true'] { background: var(--amarillo); color: #000; }
+
+/* ---------- Sentido: se cambia en el terminal ---------- */
+.c-sentido-bloque { display: flex; flex-direction: column; gap: 8px; }
+.c-nota-sentido { margin: 0 4px; font-size: 14px; }
+.c-sentidos button:disabled { color: var(--texto-3); cursor: not-allowed; }
+
+/* ---------- Mapa del recorrido (rutas nuevas) ---------- */
+.c-acciones .boton svg { margin-right: 8px; vertical-align: -4px; }
+.c-mapa {
+  position: fixed; inset: 0; z-index: 40; display: flex; flex-direction: column; margin: 0;
+  background: var(--negro); color: var(--texto);
+}
+.c-mapa-cargando { align-items: center; justify-content: center; font-size: 18px; }
+.c-mapa-barra {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: max(12px, env(safe-area-inset-top)) 16px 12px; background: var(--asfalto); border-bottom: 1px solid var(--borde);
+}
+.c-mapa-barra h2 { margin: 0; font-family: var(--texto-letrero); font-size: 24px; color: var(--amarillo); }
+.c-mapa-barra p { margin: 2px 0 0; color: var(--texto-2); font-size: 15px; }
+.c-mapa-cerrar {
+  flex: none; display: grid; place-items: center; width: 56px; height: 56px; border-radius: 14px;
+  border: 1px solid var(--borde); background: var(--superficie); color: var(--texto);
+}
+.c-mapa-lienzo { flex: 1; min-height: 0; }
+.c-mapa-pie { padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); background: var(--asfalto); }
+.c-mapa-pie .c-bloqueo { margin: 0; }
+
+/* ---------- Flujo nuevo (EVA 4): solicitud a pantalla completa, grupos y bajada ---------- */
+.c-solicitud {
+  position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 18px; padding: max(24px, env(safe-area-inset-top)) 20px max(24px, env(safe-area-inset-bottom));
+  background: var(--negro); color: var(--sobre-negro); text-align: center;
+}
+.c-solicitud-tipo { color: var(--amarillo); font-weight: 700; font-size: 17px; margin: 0; }
+.c-solicitud h2 { font-size: 30px; line-height: 1.15; margin: 0; }
+.c-solicitud-distancia { display: flex; gap: 8px; align-items: center; justify-content: center; color: var(--sobre-negro-2); font-size: 18px; margin: 0; }
+.c-anillo { position: relative; width: 150px; height: 150px; }
+.c-anillo svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+.c-anillo-fondo { fill: none; stroke: #34363b; stroke-width: 9; }
+.c-anillo-avance { fill: none; stroke: var(--amarillo); stroke-width: 9; stroke-linecap: round; transition: stroke-dashoffset 0.9s linear; }
+.c-anillo b {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  font-family: var(--texto-letrero); font-size: 64px; color: var(--amarillo); font-variant-numeric: tabular-nums;
+}
+.c-solicitud-botones { display: grid; grid-template-columns: 1fr; gap: 12px; width: min(100%, 420px); margin-top: 8px; }
+.c-boton-aceptar { min-height: 84px; font-size: 26px; }
+.c-boton-no-puedo { min-height: 60px; font-size: 19px; }
+@media (prefers-reduced-motion: reduce) { .c-anillo-avance { transition: none; } }
+
+.c-esperan { display: flex; flex-direction: column; gap: 10px; }
+.c-esperan h2 { font-size: 20px; margin: 0; }
+.c-grupos { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.c-grupo {
+  display: grid; grid-template-columns: auto 1fr; gap: 10px 14px; align-items: center;
+  padding: 14px; border-radius: 18px; background: var(--superficie); border: 2px solid var(--amarillo);
+}
+.c-codigo { font-family: var(--texto-letrero); font-size: 44px; line-height: 1; color: var(--amarillo); font-variant-numeric: tabular-nums; }
+.c-grupo-datos { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.c-grupo-datos b { font-size: 19px; }
+.c-grupo-datos span { display: flex; gap: 6px; align-items: center; color: var(--texto-2); }
+.c-grupo-botones { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr auto; gap: 8px; }
+.c-grupo-botones .boton-principal { min-height: 56px; font-size: 18px; }
+.c-a-bordo { margin: 4px 0 0; color: var(--texto-2); font-size: 15px; text-align: center; }
+
+.c-bajada { display: flex; flex-direction: column; gap: 10px; }
+.c-bajada-lista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.c-bajada-grupo { justify-content: flex-start; gap: 14px; min-height: 64px; }
+.c-bajada-grupo b { font-family: var(--texto-letrero); font-size: 32px; color: var(--amarillo); }

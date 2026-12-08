@@ -21,10 +21,11 @@ test.describe('App del conductor', () => {
     await expect(page.getByText('En el mapa')).toBeVisible({ timeout: 10_000 });
 
     // Los botones dicen lo que pasó, no «+» y «−».
-    await page.getByRole('button', { name: /Se subió alguien/ }).click();
+    await page.getByRole('button', { name: /Subió alguien sin app/ }).click();
     await expect(page.locator('.c-cifra b')).toHaveText('3');
     await expect.poll(() => estado.jornada?.asientos_disponibles).toBe(3);
     await page.getByRole('button', { name: /Se bajó alguien/ }).click();
+    await page.getByRole('dialog', { name: '¿Quién se bajó?' }).getByRole('button', { name: 'Alguien sin app' }).click();
     await expect.poll(() => estado.jornada?.asientos_disponibles).toBe(4);
     await expect(page.getByText('340 m')).toBeVisible();
 
@@ -43,15 +44,76 @@ test.describe('App del conductor', () => {
     sinErrores();
   });
 
+  test('le llega una solicitud a pantalla completa, la acepta, marca la subida y la bajada del grupo', async ({ page }) => {
+    const sinErrores = vigilarErrores(page);
+    const estado = await simularApi(page, { sesion: 'conductor1@colectivos.ejemplo.cl', conJornada: true, conSolicitud: true });
+    await page.goto('/conductor/');
+    const solicitud = page.getByRole('alertdialog', { name: 'Camila · 2 personas' });
+    await expect(solicitud).toBeVisible();
+    await expect(solicitud).toContainText('Te pidieron a ti');
+    await expect(solicitud).toContainText('A 260 m');
+    await solicitud.getByRole('button', { name: 'Aceptar' }).click();
+    await expect(solicitud).toBeHidden();
+
+    // «Te esperan» con el código del grupo; al llegar marca la subida.
+    const esperan = page.getByRole('region', { name: 'Te esperan' });
+    await expect(esperan).toContainText('100');
+    await expect(esperan).toContainText('Camila');
+    await esperan.getByRole('button', { name: 'Subió el 100' }).click();
+    await expect(page.locator('.c-cifra b')).toHaveText('1');
+    await expect(page.getByText('A bordo: 100 (2)')).toBeVisible();
+
+    // «¿Quién se bajó?» libera los asientos de ese grupo.
+    await page.getByRole('button', { name: /Se bajó alguien/ }).click();
+    await page.getByRole('dialog', { name: '¿Quién se bajó?' }).getByRole('button', { name: /100/ }).click();
+    await expect(page.locator('.c-cifra b')).toHaveText('3');
+    expect(estado.aBordo).toEqual([]);
+    sinErrores();
+  });
+
   test('retoma la jornada abierta y cambia de sentido al llegar al final', async ({ page }) => {
-    const estado = await simularApi(page, { sesion: 'conductor1@colectivos.ejemplo.cl', conJornada: true });
+    const estado = await simularApi(page, { sesion: 'conductor1@colectivos.ejemplo.cl', conJornada: true, metrosAlTerminal: 120 });
     await page.goto('/conductor/');
     await expect(page.locator('.c-ruta-actual .letrero')).toContainText('Hospital Sótero del Río');
     await expect(page.getByRole('button', { name: 'Al Hospital' })).toHaveAttribute('aria-pressed', 'true');
+    // A 120 m del final la API lo permite y la app lo dice.
+    await expect(page.getByText('Llegaste al terminal: ya puedes cambiar a «A la Plaza».')).toBeVisible({ timeout: 10_000 });
     await page.getByRole('button', { name: 'A la Plaza' }).click();
     await page.getByRole('dialog', { name: '¿Cambiar a «A la Plaza»?' }).getByRole('button', { name: 'Sí, cambiar' }).click();
     await expect(page.locator('.c-ruta-actual .letrero')).toContainText('Plaza de Puente Alto');
     await expect(page.getByRole('button', { name: 'A la Plaza' })).toHaveAttribute('aria-pressed', 'true');
     expect(estado.jornada?.sentido_id).toBe('00000000-0000-4000-8000-000000000102');
+  });
+
+  test('lejos del terminal no deja cambiar de sentido y dice cuánto falta (CU-08)', async ({ page }) => {
+    const estado = await simularApi(page, { sesion: 'conductor1@colectivos.ejemplo.cl', conJornada: true });
+    await page.goto('/conductor/');
+    await expect(
+      page.getByText('Podrás cambiar a «A la Plaza» al llegar a Hospital Sótero del Río (faltan 2,1 km).'),
+    ).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByRole('button', { name: 'A la Plaza' })).toBeDisabled();
+    expect(estado.jornada?.sentido_id).toBe('00000000-0000-4000-8000-000000000101');
+  });
+
+  test('abre el mapa de su recorrido, que lo sigue solo, y lo cierra', async ({ page }) => {
+    const sinErrores = vigilarErrores(page);
+    await simularApi(page, { sesion: 'conductor1@colectivos.ejemplo.cl', conJornada: true });
+    await page.goto('/conductor/');
+    await expect(page.getByText(/faltan 2,1 km/)).toBeVisible({ timeout: 10_000 });
+    await page.getByRole('button', { name: 'Ver mi recorrido' }).click();
+
+    const mapa = page.getByRole('dialog', { name: 'Hacia Hospital Sótero del Río' });
+    await expect(mapa).toBeVisible();
+    await expect(mapa.locator('.leaflet-container')).toBeVisible();
+    await expect(mapa.locator('.leaflet-overlay-pane path').first()).toBeVisible();
+    await expect(mapa.getByText('Faltan 2,1 km para el terminal')).toBeVisible();
+    // Detenido puede ver el recorrido completo y volver a seguir al auto.
+    await mapa.getByRole('button', { name: 'Ver todo el recorrido' }).click();
+    await expect(mapa.getByRole('button', { name: 'Seguir al auto' })).toBeVisible();
+
+    await mapa.getByRole('button', { name: 'Cerrar el mapa' }).click();
+    await expect(mapa).toBeHidden();
+    await expect(page.getByRole('heading', { name: 'Asientos libres' })).toBeVisible();
+    sinErrores();
   });
 });
