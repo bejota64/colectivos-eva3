@@ -28,7 +28,7 @@ jobs:
 
     steps:
       - name: Descargar el codigo
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
 
       # Credenciales aleatorias, solo para las bases desechables de esta
       # corrida. No hay contrasenas escritas en el repositorio.
@@ -167,7 +167,7 @@ jobs:
     timeout-minutes: 5
     steps:
       - name: Descargar el codigo
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
 
       # Lectura del registro del MTT, nombres de calles, grafo, filtro por
       # comuna y dibujo de los recorridos, con un barrio inventado.
