@@ -3,7 +3,7 @@
 # Vite; la segunda es la imagen oficial de Caddy con solo los archivos
 # compilados. La imagen final no trae Node.js, codigo fuente ni pruebas.
 
-FROM node:24-slim AS construccion
+FROM node:26-slim AS construccion
 WORKDIR /web
 COPY package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund
