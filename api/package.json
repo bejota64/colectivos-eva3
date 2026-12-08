@@ -74,5 +74,15 @@
     ],
     "coverageDirectory": "../coverage",
     "testEnvironment": "node"
+  },
+  "overrides": {
+    "glob": "^14.0.8",
+    "test-exclude": {
+      ".": "^8.0.0",
+      "minimatch": "^11.0.11"
+    },
+    "@nestjs/cli": {
+      "minimatch": "^11.0.11"
+    }
   }
 }
