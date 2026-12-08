@@ -13,6 +13,7 @@ import { Mapa } from '../../comun/componentes/Mapa';
 import { useNotificar } from '../../comun/componentes/Notificacion';
 import { textoDeError, useDatos } from '../../comun/ganchos';
 import type {
+  Coordenada,
   DetalleLineaCatalogo,
   LineaCatalogo,
   RepresentanteAdministracion,
@@ -21,6 +22,12 @@ import type {
 import { Encabezado } from '../App';
 
 const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`;
+
+/** «Santa Corina» + «La Cisterna» → «Santa Corina, La Cisterna» (sin repetir la comuna). */
+function lugarConComuna(lugar: string, comuna: string): string {
+  const texto = lugar.toLowerCase().includes(comuna.toLowerCase()) ? lugar : `${lugar}, ${comuna}`;
+  return texto.slice(0, 80);
+}
 
 export function Trazados() {
   const notificar = useNotificar();
@@ -406,8 +413,9 @@ function FormularioTrazado({
   const [codigo, setCodigo] = useState(linea.numero_linea ?? '');
   const [nombre, setNombre] = useState(`${linea.desde} - ${linea.hasta}`.slice(0, 80));
   const [comuna, setComuna] = useState(linea.comuna_origen);
-  const [origen, setOrigen] = useState(linea.desde);
-  const [destino, setDestino] = useState(linea.hasta);
+  // Por omision, los lugares exactos del registro: son los extremos reales del recorrido.
+  const [origen, setOrigen] = useState(lugarConComuna(linea.desde, linea.comuna_origen));
+  const [destino, setDestino] = useState(lugarConComuna(linea.hasta, linea.comuna_destino));
   const [representante, setRepresentante] = useState('');
   const [error, setError] = useState('');
   const [enviando, setEnviando] = useState(false);
@@ -417,6 +425,17 @@ function FormularioTrazado({
   const dibujada = (ida?.puntos.length ?? 0) > 1 && (vuelta?.puntos.length ?? 0) > 1;
   const recorrido = (ida?.puntos ?? []).map((p, i) => ({ ...p, orden: i + 1 }));
   const largo = recorrido.at(-1)?.distancia_acumulada_m;
+  const vueltaEnMapa = vuelta ? [{ sentido: vuelta.sentido, puntos: vuelta.puntos.map((p): Coordenada => [p.latitud, p.longitud]) }] : null;
+  const inicio = recorrido[0];
+  const final = recorrido.at(-1);
+  const marcas = inicio && final
+    ? [
+        { clave: 'inicio', latitud: inicio.latitud, longitud: inicio.longitud, texto: `Inicio: ${linea.desde}` },
+        { clave: 'final', latitud: final.latitud, longitud: final.longitud, texto: `Final de la ida: ${linea.hasta}` },
+      ]
+    : [];
+  const numeroLinea = linea.numero_linea?.trim().toUpperCase() ?? '';
+  const codigoDistinto = numeroLinea !== '' && codigo.trim().toUpperCase() !== numeroLinea;
 
   async function guardar(evento: FormEvent) {
     evento.preventDefault();
@@ -459,9 +478,16 @@ function FormularioTrazado({
         </button>
       </div>
       {dibujada ? (
-        <div className="p-mapa-vista">
-          <Mapa recorrido={recorrido} />
-        </div>
+        <>
+          <div className="p-mapa-vista">
+            <Mapa recorrido={recorrido} lineaResaltada={vueltaEnMapa} marcas={marcas} />
+          </div>
+          <p className="p-nota-recorrido">
+            Según el registro del MTT, la ida va desde <b>{lugarConComuna(linea.desde, linea.comuna_origen)}</b> hasta{' '}
+            <b>{lugarConComuna(linea.hasta, linea.comuna_destino)}</b>; la vuelta (morada) regresa por sus calles. El trazado
+            siempre usa este recorrido.
+          </p>
+        </>
       ) : (
         <MensajeError>
           Esta línea no tiene su recorrido dibujado en ambos sentidos, así que no se puede crear desde el panel. Elige otra
@@ -480,10 +506,32 @@ function FormularioTrazado({
         />
         <Campo etiqueta="Comuna" value={comuna} onChange={(e) => setComuna(e.target.value)} minLength={3} maxLength={60} required />
       </div>
+      {codigoDistinto && (
+        <p className="mensaje mensaje-aviso" role="status">
+          El código no coincide con el número de la línea ({numeroLinea}). Los pasajeros verán este código en la app: revisa
+          que sea el que lleva el letrero del colectivo.
+        </p>
+      )}
       <Campo etiqueta="Nombre del trazado" value={nombre} onChange={(e) => setNombre(e.target.value)} minLength={3} maxLength={80} required />
       <div className="p-dos-columnas">
-        <Campo etiqueta="Origen de la ida" value={origen} onChange={(e) => setOrigen(e.target.value)} minLength={3} maxLength={80} required />
-        <Campo etiqueta="Destino de la ida" value={destino} onChange={(e) => setDestino(e.target.value)} minLength={3} maxLength={80} required />
+        <Campo
+          etiqueta="Origen de la ida"
+          value={origen}
+          onChange={(e) => setOrigen(e.target.value)}
+          minLength={3}
+          maxLength={80}
+          required
+          ayuda="Lo ven los pasajeros. Cambiar el nombre no mueve el recorrido."
+        />
+        <Campo
+          etiqueta="Destino de la ida"
+          value={destino}
+          onChange={(e) => setDestino(e.target.value)}
+          minLength={3}
+          maxLength={80}
+          required
+          ayuda="Por omisión, el lugar exacto del registro."
+        />
       </div>
       {representantes.length === 0 && !errorRepresentantes ? (
         <p className="mensaje mensaje-aviso">

@@ -9,13 +9,13 @@ import { Letrero } from '../comun/componentes/Letrero';
 import type { LineaCatalogo, NombreSentido, Trazado } from '../comun/tipos';
 
 /**
- * Trazado de la app que corresponde a una linea del catalogo. El panel
- * propone como codigo del trazado el numero de la linea, asi que se comparan.
+ * Trazado de la app que corresponde a una linea del catalogo. Se compara la
+ * linea de la que salio el trazado y no el numero: el trazado ficticio 9001
+ * de la demo no es la linea 9001 real.
  */
-export function trazadoDeLinea(trazados: Trazado[], numeroLinea: string | null): Trazado | null {
-  if (!numeroLinea) return null;
-  const numero = numeroLinea.trim().toUpperCase();
-  return trazados.find((t) => t.codigo.trim().toUpperCase() === numero) ?? null;
+export function trazadoDeLinea(trazados: Trazado[], lineaId: number | null | undefined): Trazado | null {
+  if (lineaId == null) return null;
+  return trazados.find((t) => t.linea_catalogo_id === lineaId) ?? null;
 }
 
 function enumerar(partes: string[]): string {

@@ -159,3 +159,10 @@ export function distanciaAlRecorridoM(punto: { latitud: number; longitud: number
   }
   return menor;
 }
+
+/**
+ * CU-08: desde esta distancia al final del recorrido el conductor puede
+ * cambiar de sentido. Es el mismo valor de la API (RADIO_TERMINAL_M), que es
+ * la que lo exige; la app solo activa el boton.
+ */
+export const RADIO_TERMINAL_M = 300;

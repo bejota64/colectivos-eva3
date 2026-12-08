@@ -1,0 +1,5 @@
+# Buscadores: la app del pasajero y la del conductor se pueden indexar; el
+# panel (representante y administrador) y la API no.
+User-agent: *
+Disallow: /panel/
+Disallow: /api/

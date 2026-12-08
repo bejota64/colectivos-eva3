@@ -50,6 +50,19 @@ interface Props {
   alMoverse?(vista: { recuadro: Recuadro; zoom: number }): void;
   /** Encuadra estos puntos cuando cambia la clave (la linea elegida, o un solo punto: mi ubicacion). */
   enfocar?: { clave: string; puntos: Coordenada[] } | null;
+  /** Lugares con nombre, por ejemplo el inicio y el final de un recorrido. */
+  marcas?: Marca[];
+  /** Caminatas («Cómo llegar»): linea punteada, en linea recta. */
+  caminatas?: Coordenada[][];
+}
+
+export interface Marca {
+  clave: string;
+  latitud: number;
+  longitud: number;
+  texto: string;
+  /** Solo el punto, sin la etiqueta (el texto queda como titulo). */
+  sinTexto?: boolean;
 }
 
 function escapar(texto: string): string {
@@ -81,6 +94,23 @@ const ICONO_YO = L.divIcon({
   iconSize: [22, 22],
   iconAnchor: [11, 11],
 });
+
+function iconoMarca(texto: string, sinTexto = false): L.DivIcon {
+  if (sinTexto) {
+    return L.divIcon({
+      className: 'marcador-contenedor',
+      html: '<span class="marcador-extremo"></span>',
+      iconSize: [16, 16],
+      iconAnchor: [8, 8],
+    });
+  }
+  return L.divIcon({
+    className: 'marcador-contenedor',
+    html: `<span class="marcador-lugar"><span class="marcador-lugar-punto"></span><span class="marcador-lugar-texto">${escapar(texto)}</span></span>`,
+    iconSize: [14, 14],
+    iconAnchor: [7, 7],
+  });
+}
 
 function iconoEspera(personas: number): L.DivIcon {
   return L.divIcon({
@@ -176,6 +206,7 @@ const ESTILO_LINEA_TENUE = { ...ESTILO_LINEA, opacity: 0.22 } as const;
 const ESTILO_IDA_BORDE = { color: '#ffffff', weight: 10, opacity: 0.9, lineCap: 'round' } as const;
 const ESTILO_IDA = { color: '#1d4ed8', weight: 6, opacity: 1, lineCap: 'round' } as const;
 const ESTILO_VUELTA = { color: '#7e22ce', weight: 3, opacity: 1, lineCap: 'round' } as const;
+const ESTILO_CAMINATA = { color: '#1f2023', weight: 4, opacity: 0.85, dashArray: '1 9', lineCap: 'round' } as const;
 
 export function Mapa({
   recorrido,
@@ -194,6 +225,8 @@ export function Mapa({
   alTocarLineas,
   alMoverse,
   enfocar = null,
+  marcas = [],
+  caminatas = [],
 }: Props) {
   const linea = useMemo(() => recorrido.map((p) => [p.latitud, p.longitud] as [number, number]), [recorrido]);
   // Las posiciones se arman una vez por respuesta, no en cada actualizacion de colectivos.
@@ -245,6 +278,17 @@ export function Mapa({
           <Polyline positions={linea} pathOptions={{ color: '#ffc72c', weight: 2.5, opacity: 1, dashArray: '8 10' }} />
         </>
       )}
+      {caminatas.map((puntos, i) => (
+        <Polyline key={`caminata-${i}`} positions={puntos} pathOptions={ESTILO_CAMINATA} interactive={false} />
+      ))}
+      {marcas.map((marca) => (
+        <Marker
+          key={marca.clave}
+          position={[marca.latitud, marca.longitud]}
+          icon={iconoMarca(marca.texto, marca.sinTexto)}
+          title={marca.texto}
+        />
+      ))}
       {esperas.map((espera) => (
         <Marker
           key={espera.clave}

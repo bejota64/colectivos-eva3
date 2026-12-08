@@ -1,8 +1,10 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { useEffect } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Dialogo } from '../src/comun/componentes/Dialogo';
 import { CampoClave } from '../src/comun/componentes/Formulario';
 import { Asientos, Letrero } from '../src/comun/componentes/Letrero';
+import { ProveedorNotificaciones, useNotificar } from '../src/comun/componentes/Notificacion';
 
 afterEach(cleanup);
 
@@ -89,5 +91,50 @@ describe('Dialogo', () => {
     // Escape: el navegador cierra el <dialog> sin pasar por React.
     screen.getByRole('dialog', { hidden: true }).closest('dialog')?.close();
     expect(alCerrar).toHaveBeenCalledTimes(1);
+  });
+});
+
+const capturado: { notificar(texto: string): void } = { notificar: () => undefined };
+function Captura() {
+  const notificar = useNotificar();
+  useEffect(() => {
+    capturado.notificar = notificar;
+  }, [notificar]);
+  return null;
+}
+const notificar = (texto: string) => capturado.notificar(texto);
+
+describe('Notificaciones', () => {
+
+  it('se borran solas a los 4 segundos', () => {
+    vi.useFakeTimers();
+    try {
+      render(<ProveedorNotificaciones><Captura /></ProveedorNotificaciones>);
+      act(() => notificar('Tarifa guardada'));
+      expect(screen.getByRole('status').textContent).toBe('Tarifa guardada');
+      act(() => vi.advanceTimersByTime(4_000));
+      expect(screen.getByRole('status').textContent).toBe('');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('el temporizador atrasado de un mensaje viejo no borra el nuevo (celular que vuelve de la suspension)', () => {
+    vi.useFakeTimers();
+    try {
+      render(<ProveedorNotificaciones><Captura /></ProveedorNotificaciones>);
+      act(() => notificar('Listo: los conductores saben que esperas'));
+      // Al desbloquear el celular todo se dispara junto: el aviso vence y el
+      // temporizador del mensaje anterior llega antes de que React lo cancele.
+      act(() => {
+        notificar('Tu aviso venció');
+        vi.advanceTimersByTime(16 * 60_000);
+      });
+      expect(screen.getByRole('status').textContent).toBe('Tu aviso venció');
+      act(() => vi.advanceTimersByTime(4_000));
+      expect(screen.getByRole('status').textContent).toBe('');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

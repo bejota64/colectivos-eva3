@@ -67,6 +67,7 @@ const SEGUNDO_TRAZADO = {
   codigo: '4008',
   nombre: 'Arturo Prat - Ramon Corvalan Melgarejo',
   comuna: 'Puente Alto',
+  linea_catalogo_id: 359,
   sentidos: [
     { id: IDA_2, trazado_id: TRAZADO_2, sentido: 'ida', origen: 'Arturo Prat', destino: 'Ramon Corvalan Melgarejo' },
     { id: VUELTA_2, trazado_id: TRAZADO_2, sentido: 'vuelta', origen: 'Ramon Corvalan Melgarejo', destino: 'Arturo Prat' },
@@ -79,6 +80,8 @@ const TRAZADOS = [
     codigo: '9001',
     nombre: 'Plaza Puente Alto - Hospital',
     comuna: 'Puente Alto',
+    // Trazado ficticio de la demo: no salio del catalogo.
+    linea_catalogo_id: null,
     sentidos: [
       { id: IDA, trazado_id: TRAZADO, sentido: 'ida', origen: 'Plaza de Puente Alto', destino: 'Hospital Sótero del Río' },
       { id: VUELTA, trazado_id: TRAZADO, sentido: 'vuelta', origen: 'Hospital Sótero del Río', destino: 'Plaza de Puente Alto' },
@@ -100,7 +103,51 @@ function colectivos(sentidoId: string, conUbicacion: boolean) {
     actualizado_hace_s: edad,
     atenuado: edad > 30,
     minutos_estimados: conUbicacion ? minutos : null,
+    viene_hacia_ti: conUbicacion ? true : null,
   }));
+}
+
+// ---------- Flujo nuevo (EVA 4): solicitud del pasajero y grupos del conductor ----------
+export type EstadoSolicitud = 'pendiente' | 'aceptado' | 'rechazado' | 'vencido' | 'no_estaba' | 'a_bordo' | 'bajado';
+export interface SolicitudSimulada {
+  solicitud_id: string;
+  jornada_id: string | null;
+  estado: EstadoSolicitud;
+  personas: number;
+  codigo: number | null;
+  responder_antes: string;
+}
+interface GrupoSimulado {
+  codigo: number;
+  nombre: string;
+  personas: number;
+}
+
+function viajeActual(solicitud: SolicitudSimulada | null) {
+  if (!solicitud) return { estado: 'ninguno' };
+  if (solicitud.estado === 'a_bordo' || solicitud.estado === 'bajado') {
+    return {
+      estado: solicitud.estado,
+      abordaje_id: 'v-nuevo',
+      patente: 'ZZZZ01',
+      sentido_id: IDA,
+      codigo: solicitud.codigo ?? 100,
+      personas: solicitud.personas,
+      abordado_en: AHORA.toISOString(),
+      bajado_en: solicitud.estado === 'bajado' ? AHORA.toISOString() : null,
+    };
+  }
+  return {
+    estado: solicitud.estado,
+    solicitud_id: solicitud.solicitud_id,
+    jornada_id: solicitud.jornada_id,
+    sentido_id: IDA,
+    codigo: solicitud.codigo,
+    personas: solicitud.personas,
+    responder_antes: solicitud.responder_antes,
+    responder_en_s: solicitud.estado === 'pendiente' ? 30 : null,
+    expira_en: new Date(Date.now() + 20 * 60_000).toISOString(),
+  };
 }
 
 // ---------- Catalogo oficial de recorridos ----------
@@ -164,8 +211,15 @@ function resumenCatalogo(linea: LineaCatalogo): Record<string, unknown> {
   return Object.fromEntries(CLAVES_RESUMEN.map((clave) => [clave, linea[clave]]));
 }
 
+/** Igual que palabras() de la API: sin las palabras genericas si queda alguna otra. */
+const GENERICAS = new Set(['av', 'avda', 'avenida', 'calle', 'pasaje', 'psje', 'hospital', 'doctor', 'dr', 'metro', 'estacion', 'de', 'del', 'el', 'la', 'las', 'los']);
 function buscarEnCatalogo(buscar: string, comuna: string) {
-  const palabras = sinTildes(buscar).split(/\s+/).filter((p) => p.length >= 2).slice(0, 4);
+  const todas = sinTildes(buscar)
+    .split(/\s+/)
+    .map((p) => p.replace(/^[.,;:]+|[.,;:]+$/g, ''))
+    .filter((p) => p.length >= 2);
+  const utiles = todas.filter((p) => !GENERICAS.has(p));
+  const palabras = (utiles.length > 0 ? utiles : todas).slice(0, 4);
   return CATALOGO.lineas
     .filter((l) => !comuna || l.comunas.includes(comuna))
     .filter((l) => {
@@ -178,9 +232,10 @@ function buscarEnCatalogo(buscar: string, comuna: string) {
 }
 
 // ---------- Estado que cambian las pruebas ----------
-interface Estado {
+export interface Estado {
   sesion: CorreoDemo | null;
   sinColectivos: boolean;
+  metrosAlTerminal: number;
   consentimiento: boolean;
   jornada: { id: string; patente: string; sentido_id: string; asientos_disponibles: number; capacidad: number; iniciada_en: string } | null;
   pedirConsentimientoAlConductor: boolean;
@@ -193,6 +248,12 @@ interface Estado {
   representantes: RepresentanteSimulado[];
   trazadosAdmin: TrazadoSimulado[];
   variosTrazados: boolean;
+  /** Pasajero: su solicitud. La prueba cambia el estado para simular al conductor. */
+  solicitud: SolicitudSimulada | null;
+  /** Conductor: solicitudes que le llegan, grupos que lo esperan y grupos a bordo. */
+  solicitudesConductor: (GrupoSimulado & { solicitud_id: string; para_este_auto: boolean })[];
+  teEsperan: GrupoSimulado[];
+  aBordo: GrupoSimulado[];
 }
 
 interface RepresentanteSimulado {
@@ -230,13 +291,24 @@ export interface Opciones {
   variosTrazados?: boolean;
   /** Ningun colectivo en servicio (hasta que la prueba cambie estado.sinColectivos). */
   sinColectivos?: boolean;
+  /** Lo que la API responde que falta para el terminal (por omision 2,1 km: lejos). */
+  metrosAlTerminal?: number;
+  /** Al conductor le llega una solicitud de Camila (2 personas). */
+  conSolicitud?: boolean;
 }
 
 function estadoInicial(opciones: Opciones): Estado {
   return {
     sesion: opciones.sesion ?? null,
     sinColectivos: Boolean(opciones.sinColectivos),
+    metrosAlTerminal: opciones.metrosAlTerminal ?? 2100,
     variosTrazados: Boolean(opciones.variosTrazados),
+    solicitud: null,
+    solicitudesConductor: opciones.conSolicitud
+      ? [{ solicitud_id: '00000000-0000-4000-8000-00000000a001', nombre: 'Camila', personas: 2, codigo: 0, para_este_auto: true }]
+      : [],
+    teEsperan: [],
+    aBordo: [],
     consentimiento: !opciones.sinConsentimiento,
     pedirConsentimientoAlConductor: Boolean(opciones.sinConsentimiento),
     jornada: opciones.conJornada
@@ -342,6 +414,102 @@ const EVENTOS = [
 // ---------- Enrutador ----------
 type Respuesta = { estado: number; cuerpo?: unknown; tipo?: string };
 
+// ---------- «Cómo llegar»: OpenStreetMap y el catalogo, simulados ----------
+
+function lugaresSimulados(texto: string) {
+  const t = texto.toLowerCase();
+  // Lugar ficticio a unos 300 m del final del recorrido de prueba.
+  if (t.includes('ejemplo')) {
+    return {
+      lugares: [{ nombre: 'Calle Ejemplo 123', detalle: 'Puente Alto', latitud: -33.579, longitud: -70.5835, fuente: 'osm' }],
+      atribucion: 'Direcciones: © colaboradores de OpenStreetMap',
+    };
+  }
+  if (t.includes('hospital')) {
+    return { lugares: [{ nombre: 'Hospital Sótero del Río', detalle: 'Puente Alto', latitud: -33.5776, longitud: -70.581, fuente: 'catalogo' }], atribucion: null };
+  }
+  return { lugares: [], atribucion: null };
+}
+
+function textoPunto(c: [number, number]): string {
+  return `${c[0].toFixed(6)},${c[1].toFixed(6)}`;
+}
+
+function enlaceAPie(desde: [number, number], hasta: [number, number]): string {
+  return `https://www.google.com/maps/dir/?api=1&origin=${textoPunto(desde)}&destination=${textoPunto(hasta)}&travelmode=walking`;
+}
+
+const RUMBOS = ['norte', 'noreste', 'este', 'sureste', 'sur', 'suroeste', 'oeste', 'noroeste'];
+
+function rumbo(desde: [number, number], hasta: [number, number]): string {
+  const norte = hasta[0] - desde[0];
+  const este = (hasta[1] - desde[1]) * Math.cos(rad(desde[0]));
+  const grados = ((Math.atan2(este, norte) * 180) / Math.PI + 360) % 360;
+  return RUMBOS[Math.round(grados / 45) % 8] ?? 'norte';
+}
+
+/** Subida (ida = true: se camina desde «otro») o bajada (se camina hasta «otro»), como la API. */
+function puntoDeViaje(c: [number, number], otro: [number, number], ida: boolean) {
+  const caminar = Math.round(distancia(otro, c));
+  return {
+    latitud: c[0],
+    longitud: c[1],
+    caminar_m: caminar,
+    minutos_a_pie: Math.ceil(caminar / 75),
+    rumbo: ida ? rumbo(otro, c) : rumbo(c, otro),
+    enlace_a_pie: ida ? enlaceAPie(otro, c) : enlaceAPie(c, otro),
+  };
+}
+
+/** Metros sobre el recorrido de prueba entre dos vertices. */
+function metrosEntre(desde: number, hasta: number): number {
+  return (RECORRIDO_IDA[hasta]?.distancia_acumulada_m ?? 0) - (RECORRIDO_IDA[desde]?.distancia_acumulada_m ?? 0);
+}
+
+function lineaDeOpcion(id: number, numero: string, enApp = false) {
+  return { id, numero, nombre: `Línea ${numero}`, en_app: enApp, trazado_id: enApp ? TRAZADO : null, sentido_id: enApp ? IDA : null };
+}
+
+function opcionesSimuladas(consulta: URLSearchParams) {
+  const desde: [number, number] = [Number(consulta.get('desde_latitud')), Number(consulta.get('desde_longitud'))];
+  const hasta: [number, number] = [Number(consulta.get('hasta_latitud')), Number(consulta.get('hasta_longitud'))];
+  const directo = Math.round(distancia(desde, hasta));
+  const base = { a_pie_m: directo, minutos_a_pie: Math.ceil(directo / 75), enlace_a_pie: enlaceAPie(desde, hasta) };
+  if (directo < 400) return { ...base, opciones: [] };
+  const opcion = (desdeVertice: number, hastaVertice: number) => {
+    const subida = puntoDeViaje(VERTICES[desdeVertice] as [number, number], desde, true);
+    const bajada = puntoDeViaje(VERTICES[hastaVertice] as [number, number], hasta, false);
+    const viaje = metrosEntre(desdeVertice, hastaVertice);
+    // 25 km/h en colectivo y 75 m por minuto a pie, como la API.
+    const enColectivo = Math.ceil(viaje / ((25 * 1000) / 60));
+    return {
+      subida,
+      bajada,
+      viaje_m: viaje,
+      minutos_viaje: enColectivo,
+      minutos_total: Math.ceil((subida.caminar_m + bajada.caminar_m) / 75) + enColectivo,
+      tramo: VERTICES.slice(desdeVertice, hastaVertice + 1),
+    };
+  };
+  return {
+    ...base,
+    opciones: [
+      {
+        lineas: [lineaDeOpcion(359, '4008', true), lineaDeOpcion(360, '4017'), lineaDeOpcion(361, '4019'), lineaDeOpcion(362, '4022'), lineaDeOpcion(363, '4036')],
+        en_app: true,
+        hacia: 'Hospital Sótero del Río',
+        ...opcion(3, 11),
+      },
+      {
+        lineas: [lineaDeOpcion(364, '4001')],
+        en_app: false,
+        hacia: 'Metro Bellavista de La Florida',
+        ...opcion(2, 12),
+      },
+    ],
+  };
+}
+
 function error(estado: number, mensaje: string): Respuesta {
   return { estado, cuerpo: { message: mensaje, error: 'Error', statusCode: estado } };
 }
@@ -417,15 +585,43 @@ function responder(estado: Estado, metodo: string, ruta: string, consulta: URLSe
   const lineaCatalogo = /^GET \/catalogo\/lineas\/(\d+)$/.exec(clave);
   if (lineaCatalogo) {
     const linea = CATALOGO.lineas.find((l) => l.id === Number(lineaCatalogo[1]));
-    return linea ? { estado: 200, cuerpo: linea } : error(404, 'Linea no encontrada');
+    return linea ? { estado: 200, cuerpo: linea } : error(404, 'Línea no encontrada');
   }
+
+  // «Cómo llegar» (EVA 4)
+  if (clave === 'GET /como-llegar/lugares') return { estado: 200, cuerpo: lugaresSimulados(consulta.get('texto') ?? '') };
+  if (clave === 'GET /como-llegar/opciones') return { estado: 200, cuerpo: opcionesSimuladas(consulta) };
 
   // Pasajero
   if (clave === 'POST /avisos-espera') {
-    return { estado: 201, cuerpo: { numero_tramo: 2, personas: cuerpo.personas, expira_en: new Date(AHORA.getTime() + 15 * 60_000).toISOString(), reactivado: false } };
+    estado.solicitud = {
+      solicitud_id: '00000000-0000-4000-8000-00000000b001',
+      jornada_id: typeof cuerpo.jornada_id === 'string' ? cuerpo.jornada_id : null,
+      estado: 'pendiente',
+      personas: Number(cuerpo.personas),
+      codigo: null,
+      responder_antes: new Date(Date.now() + 30_000).toISOString(),
+    };
+    return {
+      estado: 201,
+      cuerpo: {
+        numero_tramo: 2,
+        personas: cuerpo.personas,
+        expira_en: new Date(Date.now() + 20 * 60_000).toISOString(),
+        reactivado: false,
+        solicitud_id: estado.solicitud.solicitud_id,
+        jornada_id: estado.solicitud.jornada_id,
+        estado: 'pendiente',
+        responder_antes: estado.solicitud.responder_antes,
+        responder_en_s: 30,
+      },
+    };
   }
-  if (clave === 'DELETE /avisos-espera/actual') return { estado: 204 };
-  if (clave === 'POST /abordajes') return { estado: 201, cuerpo: { id: 'v-nuevo', abordado_en: AHORA.toISOString(), distancia_al_vehiculo_m: 35 } };
+  if (clave === 'GET /avisos-espera/actual') return { estado: 200, cuerpo: viajeActual(estado.solicitud) };
+  if (clave === 'DELETE /avisos-espera/actual') {
+    estado.solicitud = null;
+    return { estado: 204 };
+  }
   if (clave === 'GET /abordajes/mios') return { estado: 200, cuerpo: estado.viajes };
   const valoracion = /^POST \/abordajes\/([^/]+)\/(calificacion|reporte)$/.exec(clave);
   if (valoracion) return { estado: 201, cuerpo: {} };
@@ -451,14 +647,73 @@ function responder(estado: Estado, metodo: string, ruta: string, consulta: URLSe
     return { estado: 200, cuerpo: estado.jornada };
   }
   if (clave === 'PATCH /jornadas/actual/sentido' && estado.jornada) {
+    // Como la API: el sentido solo se cambia en el terminal (300 m).
+    if (estado.metrosAlTerminal > 300 && String(cuerpo.sentido_id) !== estado.jornada.sentido_id) {
+      return error(422, 'Todavía no llegas al terminal: faltan 2,1 km. Si necesitas dar la vuelta antes, termina la jornada y abre una nueva en el otro sentido.');
+    }
     estado.jornada.sentido_id = String(cuerpo.sentido_id);
+    estado.metrosAlTerminal = 3700; // recien parte el otro sentido
     return { estado: 200, cuerpo: estado.jornada };
   }
   if (clave === 'POST /jornadas/actual/cierre') {
     estado.jornada = null;
     return { estado: 204 };
   }
-  if (clave === 'POST /tiempo-real/posiciones') return { estado: 201, cuerpo: {} };
+  if (clave === 'POST /tiempo-real/posiciones') {
+    return {
+      estado: 201,
+      cuerpo: { distancia_ruta_m: 3700 - estado.metrosAlTerminal, numero_tramo: 3, velocidad_kmh: 0, metros_al_terminal: estado.metrosAlTerminal },
+    };
+  }
+  if (clave === 'GET /jornadas/actual/pasajeros') {
+    if (!estado.jornada) return error(409, 'Jornada cerrada');
+    const reservados = estado.teEsperan.reduce((t, g) => t + g.personas, 0);
+    return {
+      estado: 200,
+      cuerpo: {
+        asientos_disponibles: estado.jornada.asientos_disponibles,
+        asientos_libres: Math.max(estado.jornada.asientos_disponibles - reservados, 0),
+        solicitudes: estado.solicitudesConductor.map(({ codigo: _codigo, ...s }) => ({
+          ...s,
+          metros: 260,
+          latitud: RECORRIDO_IDA[3]?.latitud ?? 0,
+          longitud: RECORRIDO_IDA[3]?.longitud ?? 0,
+          responder_antes: new Date(Date.now() + 30_000).toISOString(),
+          responder_en_s: 27,
+        })),
+        te_esperan: estado.teEsperan.map((g) => ({ ...g, metros: 60, latitud: 0, longitud: 0, puede_marcar: true })),
+        a_bordo: estado.aBordo,
+      },
+    };
+  }
+  const solicitudConductor = /^POST \/jornadas\/actual\/pasajeros\/solicitudes\/([^/]+)\/(aceptar|rechazar)$/.exec(clave);
+  if (solicitudConductor) {
+    const elegida = estado.solicitudesConductor.find((s) => s.solicitud_id === solicitudConductor[1]);
+    if (!elegida) return error(409, 'Esa solicitud ya no está disponible');
+    estado.solicitudesConductor = estado.solicitudesConductor.filter((s) => s !== elegida);
+    if (solicitudConductor[2] === 'rechazar') return { estado: 204 };
+    const codigo = [100, 200, 300, 400].find((c) => ![...estado.teEsperan, ...estado.aBordo].some((g) => g.codigo === c)) ?? 100;
+    estado.teEsperan.push({ codigo, nombre: elegida.nombre, personas: elegida.personas });
+    return { estado: 200, cuerpo: { codigo, personas: elegida.personas } };
+  }
+  const grupo = /^POST \/jornadas\/actual\/pasajeros\/grupos\/(\d+)\/(subio|no-estaba|bajo)$/.exec(clave);
+  if (grupo && estado.jornada) {
+    const codigo = Number(grupo[1]);
+    if (grupo[2] === 'bajo') {
+      const bajado = estado.aBordo.find((g) => g.codigo === codigo);
+      if (!bajado) return error(404, `El grupo ${codigo} no va a bordo`);
+      estado.aBordo = estado.aBordo.filter((g) => g !== bajado);
+      estado.jornada.asientos_disponibles = Math.min(estado.jornada.asientos_disponibles + bajado.personas, estado.jornada.capacidad);
+      return { estado: 200, cuerpo: { codigo, asientos_disponibles: estado.jornada.asientos_disponibles } };
+    }
+    const esperando = estado.teEsperan.find((g) => g.codigo === codigo);
+    if (!esperando) return error(404, `No tienes un grupo ${codigo} esperando`);
+    estado.teEsperan = estado.teEsperan.filter((g) => g !== esperando);
+    if (grupo[2] === 'no-estaba') return { estado: 204 };
+    estado.aBordo.push(esperando);
+    estado.jornada.asientos_disponibles = Math.max(estado.jornada.asientos_disponibles - esperando.personas, 0);
+    return { estado: 200, cuerpo: { codigo, personas: esperando.personas, asientos_disponibles: estado.jornada.asientos_disponibles } };
+  }
   if (clave === 'GET /avisos-espera/adelante') {
     return {
       estado: 200,
@@ -617,9 +872,12 @@ function responder(estado: Estado, metodo: string, ruta: string, consulta: URLSe
   return error(404, `Ruta no simulada: ${clave}`);
 }
 
-/** Instala la API simulada en la pagina. Devuelve el estado para revisarlo en la prueba. */
-export async function simularApi(page: Page, opciones: Opciones = {}): Promise<Estado> {
-  const estado = estadoInicial(opciones);
+/**
+ * Instala la API simulada en la pagina. Devuelve el estado para revisarlo en la prueba.
+ * Con `compartido`, dos pestañas usan el mismo estado: como la cookie de sesion, que es una por navegador.
+ */
+export async function simularApi(page: Page, opciones: Opciones = {}, compartido?: Estado): Promise<Estado> {
+  const estado = compartido ?? estadoInicial(opciones);
   if (!opciones.conGuia) {
     await page.addInitScript(() => {
       try {

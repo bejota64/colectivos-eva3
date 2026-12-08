@@ -3,9 +3,13 @@
  * 1.2 de la EVA 2 (recorrido cognitivo con 4 personas tipo):
  *
  *   elegir sentido («Al Hospital» / «A la Plaza»)
- *   -> «Estoy esperando» (con el permiso de ubicacion la primera vez)
- *   -> «Me subí al ZZZZ01»  -> «Vas en el ZZZZ01»
- *   -> «Ya bajé»            -> calificar, felicitar o reportar
+ *   -> «Vienen hacia ti»: elegir un colectivo o «El primero que venga»
+ *   -> cuántos son -> «Avisar al conductor» (30 s para que acepte)
+ *   -> código del grupo (100, 200...) para mostrar al subir
+ *   -> el conductor marca la subida y la bajada -> calificar (opcional)
+ *
+ * Flujo nuevo de la EVA 4: el pasajero no maneja el viaje. La pantalla se
+ * arma con GET /avisos-espera/actual, asi que recargar no lo pierde (D-15).
  *
  * Arriba, el mapa del recorrido con los colectivos: el numero de cada uno es
  * cuantos asientos libres trae. Abajo, una hoja con un solo paso a la vez.
@@ -18,8 +22,6 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import {
   Banknote,
-  BusFront,
-  Check,
   ChevronDown,
   ChevronRight,
   ChevronUp,
@@ -31,6 +33,7 @@ import {
   MapPinned,
   Route,
   Search,
+  Signpost,
   Star,
   UserRound,
   X,
@@ -55,7 +58,6 @@ import {
 } from '../comun/geo';
 import { useSesion, useUsuario } from '../comun/sesion';
 import type {
-  Abordaje,
   AvisoCreado,
   ColectivoEnRuta,
   Coordenada,
@@ -67,12 +69,13 @@ import type {
   Recuadro,
   Tarifa,
   Trazado,
+  ViajeActual,
 } from '../comun/tipos';
 import { ConsentimientoUbicacion, olvidarUbicacion, ubicacionAceptada } from './ConsentimientoUbicacion';
 import { Guia, guiaVista } from './Guia';
 import { FichaLinea, ListaLineas, trazadoDeLinea } from './Lineas';
-import { OpcionRadio } from '../comun/componentes/OpcionRadio';
 import { Calificar, EstrellasFijas, Reportar } from './Viajes';
+import { ABordo, Aceptado, type Eleccion, EsperandoRespuesta, ListaVienen, maximoPersonas, SelectorPersonas, vienenHaciaTi } from './Pedir';
 
 const CADA_CUANTO_MS = 10_000;
 /** La API calcula la llegada solo si el pasajero esta a menos de esto del recorrido. */
@@ -81,15 +84,60 @@ const MAXIMO_AL_RECORRIDO_M = 200;
 const ZOOM_LINEAS = 14;
 const MENSAJE_SIN_CONSENTIMIENTO = 'Debes aceptar el uso de tu ubicacion';
 
+/** Cada cuanto se revisa el estado del viaje mientras hay uno en curso. */
+const ESTADO_VIAJE_MS = 3_000;
+
 type Viaje =
   | { tipo: 'libre' }
-  | { tipo: 'esperando'; aviso: AvisoCreado }
-  | { tipo: 'a-bordo'; abordajeId: string; patente: string; vehiculo: string }
+  | { tipo: 'pidiendo'; solicitudId: string; jornadaId: string | null; personas: number; responderAntes: string }
+  | { tipo: 'aceptado'; solicitudId: string; jornadaId: string; personas: number; codigo: number }
+  | { tipo: 'a-bordo'; abordajeId: string; patente: string; codigo: number }
   | { tipo: 'bajo'; abordajeId: string; patente: string };
+
+/**
+ * El plazo para responder, en la hora de ESTE celular: se cuenta desde que
+ * llego la respuesta con los segundos que dio el servidor. Asi la cuenta
+ * regresiva sirve aunque el telefono tenga la hora mal puesta.
+ */
+function plazoLocal(segundos: number): string {
+  return new Date(Date.now() + segundos * 1000).toISOString();
+}
+
+/** Lo que la API dice del viaje, traducido a lo que muestra la pantalla. */
+function viajeDesde(actual: ViajeActual): Viaje | null {
+  switch (actual.estado) {
+    case 'pendiente':
+      return actual.solicitud_id && actual.responder_en_s !== null
+        ? { tipo: 'pidiendo', solicitudId: actual.solicitud_id, jornadaId: actual.jornada_id, personas: actual.personas, responderAntes: plazoLocal(actual.responder_en_s) }
+        : null;
+    case 'aceptado':
+      return actual.solicitud_id && actual.jornada_id && actual.codigo !== null
+        ? { tipo: 'aceptado', solicitudId: actual.solicitud_id, jornadaId: actual.jornada_id, personas: actual.personas, codigo: actual.codigo }
+        : null;
+    case 'a_bordo':
+      return { tipo: 'a-bordo', abordajeId: actual.abordaje_id, patente: actual.patente, codigo: actual.codigo };
+    case 'bajado':
+      return { tipo: 'bajo', abordajeId: actual.abordaje_id, patente: actual.patente };
+    default:
+      return null;
+  }
+}
+
+/** Identifica un viaje para no volver a mostrar uno que ya termino: la solicitud o el abordaje. */
+function claveDe(actual: ViajeActual): string | null {
+  if ('abordaje_id' in actual) return actual.abordaje_id;
+  if ('solicitud_id' in actual) return actual.solicitud_id;
+  return null;
+}
+
+const MENSAJE_FIN: Partial<Record<ViajeActual['estado'], string>> = {
+  rechazado: 'El conductor no puede llevarte. Elige otro colectivo',
+  vencido: 'Nadie respondió a tiempo. Elige otro colectivo o «El primero que venga»',
+  no_estaba: 'El conductor marcó que no te encontró. Si sigues esperando, vuelve a avisar',
+};
 
 export function Inicio() {
   const notificar = useNotificar();
-  const ahora = useAhora(15_000);
   const trazados = useDatos(() => api<Trazado[]>('/trazados'), 'trazados');
   const [sentidoId, setSentidoId] = useState<string | null>(() => preferencias.leer('sentido'));
   const [conPermiso, setConPermiso] = useState(ubicacionAceptada);
@@ -109,8 +157,14 @@ export function Inicio() {
   const [colectivos, setColectivos] = useState<ColectivoEnRuta[] | null>(null);
   const [errorColectivos, setErrorColectivos] = useState('');
   const [elegido, setElegido] = useState<string | null>(null);
+  const [eleccion, setEleccion] = useState<Eleccion>('primero');
   const [personas, setPersonas] = useState(1);
+  const [listaRecibida, setListaRecibida] = useState<number | null>(null);
+  // Viajes que ya terminaron y la persona ya vio (para no repetir el aviso en cada consulta).
+  const cerrados = useRef(new Set<string>());
   const [viaje, setViaje] = useState<Viaje>({ tipo: 'libre' });
+  // Cada segundo mientras se espera la respuesta del conductor (cuenta regresiva de 30 s).
+  const ahora = useAhora(viaje.tipo === 'pidiendo' ? 1_000 : 15_000);
   const [ocupado, setOcupado] = useState(false);
   const [error, setError] = useState('');
   const [verPermiso, setVerPermiso] = useState(false);
@@ -118,7 +172,6 @@ export function Inicio() {
   const [verLineas, setVerLineas] = useState(false);
   const [verLista, setVerLista] = useState(false);
   const [verDetalle, setVerDetalle] = useState(false);
-  const [verOtro, setVerOtro] = useState(false);
   const [verGuia, setVerGuia] = useState(() => !guiaVista());
 
   // Lineas del catalogo en el mapa
@@ -246,7 +299,7 @@ export function Inicio() {
         .map((s) => ({ sentido: s.sentido, puntos: s.puntos.map((p): Coordenada => [p.latitud, p.longitud]) })) ?? null,
     [recorridoElegida],
   );
-  const trazadoElegida = lineaElegida ? trazadoDeLinea(todos, lineaElegida.numero_linea) : null;
+  const trazadoElegida = lineaElegida ? trazadoDeLinea(todos, lineaElegida.id) : null;
 
   function abrirLinea(linea: LineaCatalogo) {
     setLineaElegida(linea);
@@ -291,6 +344,7 @@ export function Inicio() {
           lista = await pedir(null);
         }
         setColectivos(lista);
+        setListaRecibida(Date.now());
         setErrorColectivos('');
       } catch (e) {
         if (e instanceof ErrorApi && e.estado === 403 && e.message.startsWith(MENSAJE_SIN_CONSENTIMIENTO)) {
@@ -354,10 +408,21 @@ export function Inicio() {
     try {
       const aviso = await api<AvisoCreado>('/avisos-espera', {
         metodo: 'POST',
-        cuerpo: { latitud: donde.latitud, longitud: donde.longitud, sentido_id: sentido.id, personas },
+        cuerpo: {
+          latitud: donde.latitud,
+          longitud: donde.longitud,
+          sentido_id: sentido.id,
+          personas,
+          ...(eleccion !== 'primero' ? { jornada_id: eleccion } : {}),
+        },
       });
-      setViaje({ tipo: 'esperando', aviso });
-      notificar('Listo: los conductores saben que esperas');
+      setViaje({
+        tipo: 'pidiendo',
+        solicitudId: aviso.solicitud_id,
+        jornadaId: aviso.jornada_id,
+        personas: aviso.personas,
+        responderAntes: plazoLocal(aviso.responder_en_s),
+      });
     } catch (e) {
       if (e instanceof ErrorApi && e.estado === 403 && e.message.startsWith(MENSAJE_SIN_CONSENTIMIENTO)) {
         olvidarUbicacion();
@@ -385,32 +450,40 @@ export function Inicio() {
         return;
       }
     }
-    notificar('Ya no apareces como esperando');
+    notificar('Listo, cancelaste el aviso');
+    if (viaje.tipo === 'pidiendo' || viaje.tipo === 'aceptado') cerrados.current.add(viaje.solicitudId);
     setViaje({ tipo: 'libre' });
     setOcupado(false);
   }
 
-  async function subirme(colectivo: ColectivoEnRuta) {
-    if (!posicion) {
-      setError('Necesitamos tu ubicación para confirmar que estás junto al colectivo.');
-      return;
-    }
-    setOcupado(true);
-    setError('');
-    try {
-      const abordaje = await api<Abordaje>('/abordajes', {
-        metodo: 'POST',
-        cuerpo: { jornada_id: colectivo.jornada_id, latitud: posicion.latitud, longitud: posicion.longitud },
-      });
-      setVerOtro(false);
-      setVerDetalle(false);
-      setViaje({ tipo: 'a-bordo', abordajeId: abordaje.id, patente: colectivo.patente, vehiculo: colectivo.vehiculo });
-    } catch (e) {
-      setError(textoDeError(e));
-    } finally {
-      setOcupado(false);
-    }
-  }
+  /**
+   * Estado del viaje segun la API: al abrir la app (D-15) y cada 3 s
+   * mientras hay uno en curso. Lo que termino y ya se mostro no se repite.
+   */
+  useIntervalo(
+    async () => {
+      let actual: ViajeActual;
+      try {
+        actual = await api<ViajeActual>('/avisos-espera/actual');
+      } catch {
+        return; // Sin conexion: se reintenta en la siguiente vuelta.
+      }
+      const siguiente = viajeDesde(actual);
+      const clave = claveDe(actual);
+      if (siguiente && clave && !cerrados.current.has(clave)) {
+        setViaje(siguiente);
+        return;
+      }
+      const mensaje = MENSAJE_FIN[actual.estado];
+      if (mensaje && clave && !cerrados.current.has(clave)) {
+        cerrados.current.add(clave);
+        notificar(mensaje);
+      }
+      if (!siguiente && viaje.tipo !== 'libre' && viaje.tipo !== 'bajo') setViaje({ tipo: 'libre' });
+    },
+    viaje.tipo === 'libre' || viaje.tipo === 'bajo' ? 30_000 : ESTADO_VIAJE_MS,
+    viaje.tipo,
+  );
 
   const lista = useMemo(() => colectivos ?? [], [colectivos]);
   // El proximo: el que llega antes; sin ubicacion, el primero de la lista.
@@ -419,22 +492,28 @@ export function Inicio() {
     [lista],
   );
   const proximo = ordenados.find((c) => c.jornada_id === elegido) ?? ordenados.find((c) => c.minutos_estimados !== null) ?? ordenados[0] ?? null;
-  const minutosAviso =
-    viaje.tipo === 'esperando' ? Math.max(0, Math.round((new Date(viaje.aviso.expira_en).getTime() - ahora) / 60_000)) : 0;
-  // El aviso dura 15 minutos: al vencer, la pantalla vuelve al inicio y lo dice (antes quedaba
-  // «Tu aviso vence en 0 minutos» para siempre y el «Me subí» seguia ofreciendose).
-  const avisoVencido = viaje.tipo === 'esperando' && new Date(viaje.aviso.expira_en).getTime() <= ahora;
+  const vienen = useMemo(() => vienenHaciaTi(lista), [lista]);
+  const maximo = maximoPersonas(eleccion, vienen);
+  // Si el auto elegido ya no viene (paso o se lleno), se vuelve a «el primero que venga».
   useEffect(() => {
-    if (!avisoVencido) return;
-    setViaje({ tipo: 'libre' });
-    notificar('Tu aviso venció. Si sigues esperando, vuelve a tocar «Estoy esperando»');
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- solo cuando vence
-  }, [avisoVencido]);
+    if (eleccion === 'primero' || colectivos === null) return;
+    const auto = vienen.find((c) => c.jornada_id === eleccion);
+    if (!auto || auto.asientos_disponibles <= 0) setEleccion('primero');
+  }, [eleccion, vienen, colectivos]);
+  useEffect(() => {
+    if (personas > maximo) setPersonas(Math.max(1, maximo));
+  }, [personas, maximo]);
+  const segundosRespuesta =
+    viaje.tipo === 'pidiendo' ? Math.max(0, Math.ceil((new Date(viaje.responderAntes).getTime() - ahora) / 1000)) : 0;
+  const autoDelViaje = viaje.tipo === 'pidiendo' || viaje.tipo === 'aceptado' ? (lista.find((c) => c.jornada_id === viaje.jornadaId) ?? null) : null;
+  const sinConexionHaceS = errorColectivos && listaRecibida !== null ? Math.round((ahora - listaRecibida) / 1000) : null;
   const buscandoUbicacion = esperandoUbicacion && conPermiso && estadoUbicacion !== 'denegada' && estadoUbicacion !== 'no-disponible';
   const llegaEn = proximo && proximo.minutos_estimados !== null ? `, llega en ${Math.max(0, proximo.minutos_estimados)} min` : '';
   const resumenHoja =
-    viaje.tipo === 'esperando'
-      ? `Avisaste que esperas${proximo ? `. ${proximo.patente}${llegaEn}` : ''}`
+    viaje.tipo === 'pidiendo'
+      ? 'Avisando al conductor…'
+      : viaje.tipo === 'aceptado'
+        ? `Tu código es ${viaje.codigo}${autoDelViaje ? `. ${autoDelViaje.patente}` : ''}`
       : viaje.tipo === 'a-bordo'
         ? `Vas en el ${viaje.patente}`
         : viaje.tipo === 'bajo'
@@ -594,30 +673,36 @@ export function Inicio() {
         {viaje.tipo === 'libre' && (
           <>
             <LineaTarifa tarifas={tarifas.datos ?? []} />
-            <Proximo
-              colectivo={proximo}
-              cargando={colectivos === null && !errorColectivos}
-              hayUbicacion={hayUbicacion}
-              lejos={lejosDelRecorrido}
-              posicion={posicion}
-              alAbrir={() => setVerDetalle(true)}
-            />
-            {errorColectivos && <p className="mensaje mensaje-aviso">{errorColectivos}</p>}
+            {hayUbicacion && !lejosDelRecorrido ? (
+              <ListaVienen
+                colectivos={vienen}
+                cargando={colectivos === null && !errorColectivos}
+                eleccion={eleccion}
+                alElegir={(e) => {
+                  setEleccion(e);
+                  if (e !== 'primero') setElegido(e);
+                }}
+                sinConexionHaceS={sinConexionHaceS}
+              />
+            ) : (
+              <Proximo
+                colectivo={proximo}
+                cargando={colectivos === null && !errorColectivos}
+                hayUbicacion={hayUbicacion}
+                lejos={lejosDelRecorrido}
+                posicion={posicion}
+                alAbrir={() => setVerDetalle(true)}
+              />
+            )}
+            {errorColectivos && sinConexionHaceS === null && <p className="mensaje mensaje-aviso">{errorColectivos}</p>}
             {lejosDelRecorrido && distanciaAlRecorrido !== null && (
               <p className="mensaje mensaje-aviso">
-                Estás a {formatoDistancia(distanciaAlRecorrido)} del recorrido: ves por dónde van los colectivos, pero no cuánto tardan en
-                llegar a ti.
+                Estás a {formatoDistancia(distanciaAlRecorrido)} del recorrido: ves por dónde van los colectivos, pero para pedir uno
+                tienes que estar en una calle por donde pasa.
               </p>
             )}
 
-            <fieldset className="segmentos" role="radiogroup" aria-labelledby="titulo-personas">
-              <legend id="titulo-personas">¿Cuántos esperan? Cuéntate a ti</legend>
-              {[1, 2, 3, 4].map((n) => (
-                <OpcionRadio key={n} className="segmento" marcada={personas === n} alElegir={() => setPersonas(n)}>
-                  <span>{n}</span>
-                </OpcionRadio>
-              ))}
-            </fieldset>
+            <SelectorPersonas personas={personas} maximo={maximo} alCambiar={setPersonas} />
             {estadoUbicacion === 'denegada' && (
               <p className="mensaje mensaje-aviso">
                 {dentroDeApp
@@ -634,91 +719,53 @@ export function Inicio() {
             >
               <Hand />
               <span>
-                {buscandoUbicacion ? 'Buscando tu ubicación…' : 'Estoy esperando'}
-                <small>Avisa a los colectivos que vienen</small>
+                {buscandoUbicacion ? 'Buscando tu ubicación…' : 'Avisar al conductor'}
+                <small>
+                  {eleccion === 'primero'
+                    ? 'Le llega a los que vienen con asientos'
+                    : `Le llega al ${vienen.find((c) => c.jornada_id === eleccion)?.patente ?? 'colectivo elegido'}`}
+                </small>
               </span>
             </button>
             <div className="hoja-enlaces">
-              <button type="button" className="boton boton-texto" onClick={() => setVerLista(true)}>
-                <List size={18} aria-hidden="true" />
-                Ver como lista
-              </button>
+              <Link className="boton boton-texto" to="/como-llegar">
+                <Signpost size={18} aria-hidden="true" />
+                ¿Cómo llego?
+              </Link>
               <Link className="boton boton-texto" to="/recorridos">
                 <Search size={18} aria-hidden="true" />
                 ¿Qué colectivo me sirve?
               </Link>
+              <button type="button" className="boton boton-texto" onClick={() => setVerLista(true)}>
+                <List size={18} aria-hidden="true" />
+                Ver como lista
+              </button>
             </div>
           </>
         )}
 
-        {viaje.tipo === 'esperando' && (
-          <div className="estado">
-            <p className="estado-marca estado-marca-ok">
-              <Check size={18} aria-hidden="true" />
-              Avisaste que esperas
-            </p>
-            <h2>
-              {proximo
-                ? proximo.minutos_estimados === null
-                  ? `El ${proximo.patente} viene en camino`
-                  : proximo.minutos_estimados <= 0
-                    ? `El ${proximo.patente} está llegando`
-                    : `El más cercano llega en ${proximo.minutos_estimados} min`
-                : 'Todavía no viene ningún colectivo'}
-            </h2>
-            <p className="estado-detalle">
-              {viaje.aviso.personas === 1 ? 'Avisaste por 1 persona' : `Avisaste por ${viaje.aviso.personas} personas`}. Tu
-              aviso vence en {minutosAviso} {minutosAviso === 1 ? 'minuto' : 'minutos'}. Espera en la calle del recorrido.
-            </p>
-            <MensajeError>{error}</MensajeError>
-            {proximo && (
-              <button
-                type="button"
-                className="boton boton-principal boton-ancho boton-gigante"
-                onClick={() => void subirme(proximo)}
-                disabled={ocupado}
-              >
-                <BusFront aria-hidden="true" />
-                <span>
-                  Me subí al {proximo.patente}
-                  <small>Tócalo cuando ya estés arriba</small>
-                </span>
-              </button>
-            )}
-            {lista.length > 1 && (
-              <button type="button" className="boton boton-secundario boton-ancho" onClick={() => setVerOtro(true)}>
-                Me subí a otro colectivo
-              </button>
-            )}
-            <button type="button" className="boton boton-texto" onClick={() => void dejarDeEsperar()} disabled={ocupado}>
-              Ya no espero
-            </button>
-          </div>
+        {viaje.tipo === 'pidiendo' && (
+          <EsperandoRespuesta
+            patente={autoDelViaje?.patente ?? (viaje.jornadaId ? 'colectivo' : null)}
+            personas={viaje.personas}
+            segundosRestantes={segundosRespuesta}
+            ocupado={ocupado}
+            alCancelar={() => void dejarDeEsperar()}
+          />
         )}
 
-        {viaje.tipo === 'a-bordo' && (
-          <div className="estado">
-            <p className="estado-marca">
-              <BusFront size={18} aria-hidden="true" />
-              En viaje
-            </p>
-            <h2>Vas en el {viaje.patente}</h2>
-            <p className="estado-detalle">
-              {viaje.vehiculo}. Paga en efectivo al conductor. Cuando bajes, toca «Ya bajé» para calificar el viaje.
-            </p>
-            <button
-              type="button"
-              className="boton boton-principal boton-ancho boton-gigante"
-              onClick={() => setViaje({ tipo: 'bajo', abordajeId: viaje.abordajeId, patente: viaje.patente })}
-            >
-              <Check aria-hidden="true" />
-              <span>
-                Ya bajé
-                <small>Califica el viaje en un minuto</small>
-              </span>
-            </button>
-          </div>
+        {viaje.tipo === 'aceptado' && (
+          <Aceptado
+            codigo={viaje.codigo}
+            colectivo={autoDelViaje}
+            personas={viaje.personas}
+            ocupado={ocupado}
+            alCancelar={() => void dejarDeEsperar()}
+          />
         )}
+
+        {viaje.tipo === 'a-bordo' && <ABordo patente={viaje.patente} codigo={viaje.codigo} />}
+        {(viaje.tipo === 'pidiendo' || viaje.tipo === 'aceptado') && <MensajeError>{error}</MensajeError>}
       </section>
 
       <ConsentimientoUbicacion
@@ -742,9 +789,11 @@ export function Inicio() {
             destino={sentido?.destino ?? ''}
             posicion={posicion}
             lejos={lejosDelRecorrido}
-            puedeSubir={viaje.tipo === 'esperando'}
-            ocupado={ocupado}
-            alSubir={() => void subirme(proximo)}
+            puedePedir={viaje.tipo === 'libre' && proximo.viene_hacia_ti !== false && proximo.asientos_disponibles > 0 && hayUbicacion && !lejosDelRecorrido}
+            alPedir={() => {
+              setEleccion(proximo.jornada_id);
+              setVerDetalle(false);
+            }}
           />
         )}
         <MensajeError>{verDetalle ? error : ''}</MensajeError>
@@ -761,20 +810,11 @@ export function Inicio() {
         />
       </Dialogo>
 
-      <Dialogo
-        abierto={verOtro}
-        alCerrar={() => setVerOtro(false)}
-        titulo="¿A cuál te subiste?"
-        descripcion={<p>Toca su patente. Tienes que estar a menos de 200 metros de él.</p>}
-      >
-        <ListaColectivos colectivos={ordenados} posicion={posicion} alElegir={(c) => void subirme(c)} deshabilitado={ocupado} />
-        <MensajeError>{verOtro ? error : ''}</MensajeError>
-      </Dialogo>
-
       <DespuesDelViaje
         key={viaje.tipo === 'bajo' ? viaje.abordajeId : 'sin-viaje'}
         viaje={viaje.tipo === 'bajo' ? viaje : null}
         alTerminar={() => {
+          if (viaje.tipo === 'bajo') cerrados.current.add(viaje.abordajeId);
           setViaje({ tipo: 'libre' });
           notificar('Gracias por contarnos cómo te fue');
         }}
@@ -986,17 +1026,15 @@ function DetalleColectivo({
   destino,
   posicion,
   lejos,
-  puedeSubir,
-  ocupado,
-  alSubir,
+  puedePedir,
+  alPedir,
 }: {
   colectivo: ColectivoEnRuta;
   destino: string;
   posicion: { latitud: number; longitud: number } | null;
   lejos: boolean;
-  puedeSubir: boolean;
-  ocupado: boolean;
-  alSubir(): void;
+  puedePedir: boolean;
+  alPedir(): void;
 }) {
   const distancia = posicion ? distanciaMetros(posicion, colectivo) : null;
   return (
@@ -1029,7 +1067,9 @@ function DetalleColectivo({
           <dt>Llega en</dt>
           <dd>
             {colectivo.minutos_estimados !== null
-              ? `${colectivo.minutos_estimados} min`
+              ? colectivo.minutos_estimados <= 0
+                ? 'Está llegando'
+                : `${colectivo.minutos_estimados} min`
               : !posicion
                 ? 'Activa tu ubicación'
                 : lejos
@@ -1042,18 +1082,24 @@ function DetalleColectivo({
           <dd>{destino}</dd>
         </div>
       </dl>
-      {puedeSubir ? (
+      {puedePedir ? (
         <>
-          <button type="button" className="boton boton-principal boton-ancho boton-grande" onClick={alSubir} disabled={ocupado}>
-            Me subí
+          <button type="button" className="boton boton-principal boton-ancho boton-grande" onClick={alPedir}>
+            Pedir este colectivo
           </button>
           <p className="campo-ayuda">
-            Solo se puede marcar a menos de 200 metros del colectivo
-            {distancia !== null ? ` (estás a ${formatoDistancia(distancia)})` : ''}.
+            Después dices cuántos son y tocas «Avisar al conductor»
+            {distancia !== null ? `. Está a ${formatoDistancia(distancia)} de ti` : ''}.
           </p>
         </>
       ) : (
-        <p className="campo-ayuda">Para marcar que te subiste, primero toca «Estoy esperando».</p>
+        <p className="campo-ayuda">
+          {colectivo.asientos_disponibles <= 0
+            ? 'Va lleno: elige otro de la lista.'
+            : colectivo.viene_hacia_ti === false
+              ? 'Ya pasó por donde estás.'
+              : 'Para pedirlo, activa tu ubicación y espera en una calle del recorrido.'}
+        </p>
       )}
     </>
   );

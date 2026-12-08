@@ -42,9 +42,12 @@ export function OpcionRadio({
   enfocable,
   className,
   etiqueta,
+  deshabilitada,
   children,
 }: {
   marcada: boolean;
+  /** No se puede elegir (por ejemplo, un colectivo lleno). Las flechas la saltan. */
+  deshabilitada?: boolean;
   alElegir(): void;
   /** Si ninguna esta marcada, la primera recibe el foco con Tab. */
   enfocable?: boolean;
@@ -61,6 +64,7 @@ export function OpcionRadio({
       aria-label={etiqueta}
       tabIndex={marcada || enfocable ? 0 : -1}
       className={className}
+      disabled={deshabilitada}
       onClick={alElegir}
       onKeyDown={moverConFlechas}
     >
