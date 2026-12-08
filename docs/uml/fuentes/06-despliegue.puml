@@ -1,0 +1,84 @@
+@startuml 06-despliegue
+!include estilo.iuml
+skinparam NodeBorderColor #1F2023
+skinparam NodeBackgroundColor #FFFFFF
+skinparam NodeFontStyle bold
+skinparam ArtifactBackgroundColor #FFFFFF
+skinparam ArtifactBorderColor #1F2023
+skinparam DatabaseBackgroundColor #FFFFFF
+skinparam DatabaseBorderColor #1F2023
+skinparam RectangleBorderStyle<<región>> dashed
+skinparam RectangleBorderColor<<región>> #8A8F98
+skinparam FolderBackgroundColor #FFFFFF
+skinparam FolderBorderColor #8A8F98
+skinparam nodesep 40
+skinparam ranksep 60
+left to right direction
+title Diagrama de despliegue (vista física)
+
+node "Teléfono del pasajero" <<device>> as TP {
+  node "Navegador web" <<executionEnvironment>> as NP {
+    artifact "App del pasajero\n(PWA, /)" as AP
+  }
+}
+node "Teléfono del conductor\n(en soporte, Ley 21.377)" <<device>> as TC {
+  node "Navegador web" <<executionEnvironment>> as NC {
+    artifact "App del conductor\n(PWA, /conductor/)" as AC
+  }
+}
+node "Computador del representante\no del administrador" <<device>> as PC {
+  node "Navegador web" <<executionEnvironment>> as NPC {
+    artifact "Panel\n(PWA, /panel/)" as APA
+  }
+}
+
+rectangle "Microsoft Azure for Students, región Chile Central" <<región>> as AZ #FAFAFB {
+  note as NR
+    <b>Reglas de red de Azure</b>
+    80 y 443: abiertos a internet.
+    22 (SSH): solo desde la IP del equipo
+    y solo con llave.
+    PostgreSQL y MongoDB no publican puertos.
+  end note
+  node "Máquina virtual Standard_B2als_v2\n2 vCPU, 4 GiB, Ubuntu Server 24.04 LTS\ncolectivos-inacap.chilecentral.cloudapp.azure.com" <<device>> as VM {
+    node "Docker Engine + Docker Compose" <<executionEnvironment>> as DK {
+      node "caddy:2 (imagen colectivos-web)" <<container>> as CADDY {
+        artifact "Caddyfile\n(HTTPS, HSTS, CSP, rutas)" as CF
+        artifact "3 apps web compiladas\n(React 19 + Vite)" as WEB
+      }
+      node "node:24-slim (imagen colectivos-api)" <<container>> as API {
+        artifact "API NestJS 12\n(usuario sin privilegios)" as NEST
+      }
+      node "postgres:16" <<container>> as PG {
+        database "colectivos\n18 tablas\n(cuenta colectivos_api,\npermisos mínimos)" as BDPG
+      }
+      node "mongo:7" <<container>> as MG {
+        database "colectivos\n3 colecciones\n(cuenta colectivos_api,\npermisos mínimos)" as BDMG
+      }
+    }
+    folder "Volúmenes y respaldos\ndatos_postgres, datos_mongo\nrespaldos/ (respaldar.sh guarda 14 días)" as VOL
+  }
+}
+
+rectangle "Servicios externos" as EXT #FAFAFB {
+  node "OpenStreetMap\nteselas del mapa y Nominatim" <<sistema externo>> as OSM
+  node "Let's Encrypt\n(certificados ACME)" <<sistema externo>> as LE
+  node "GitHub\nrepositorio y GitHub Actions" <<sistema externo>> as GH
+}
+
+TC --> CADDY : HTTPS 443
+PC --> CADDY : HTTPS 443
+TP --> CADDY : HTTPS 443 (TCP y UDP)\nHTTP/2 y HTTP/3
+CADDY --> API : HTTP 3000\nred interna
+API --> PG : TCP 5432
+API --> MG : TCP 27017
+PG .. VOL
+MG .. VOL
+CADDY ..> LE : ACME
+API ..> OSM : HTTPS (direcciones,\n1 por segundo)
+TP ..> OSM : HTTPS\n(teselas del mapa)
+VM ..> GH : git pull
+
+
+
+@enduml

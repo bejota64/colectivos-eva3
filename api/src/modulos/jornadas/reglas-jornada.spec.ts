@@ -1,6 +1,9 @@
 import {
+  metrosAlTerminal,
   motivoAsientosInvalidos,
   motivoParaNoCambiarAsientos,
+  motivoParaNoCambiarSentido,
+  RADIO_TERMINAL_M,
   velocidadEntre,
 } from './reglas-jornada';
 
@@ -77,5 +80,34 @@ describe('velocidadEntre', () => {
         { coordenada: a, en: new Date(10) },
       ),
     ).toBe(0);
+  });
+});
+
+describe('Cambio de sentido solo en el terminal (CU-08)', () => {
+  const LARGO = 3700;
+
+  it('metrosAlTerminal: lo que falta para el final, nunca negativo', () => {
+    expect(metrosAlTerminal(LARGO, 483)).toBe(3217);
+    expect(metrosAlTerminal(LARGO, LARGO)).toBe(0);
+    expect(metrosAlTerminal(LARGO, LARGO + 40)).toBe(0);
+  });
+
+  it('acepta en el terminal y justo en el borde del radio', () => {
+    expect(motivoParaNoCambiarSentido(LARGO, LARGO)).toBeNull();
+    expect(motivoParaNoCambiarSentido(LARGO, LARGO - RADIO_TERMINAL_M)).toBeNull();
+  });
+
+  it('rechaza un metro fuera del radio y dice cuanto falta', () => {
+    expect(motivoParaNoCambiarSentido(LARGO, LARGO - RADIO_TERMINAL_M - 1)).toBe(
+      'Todavía no llegas al terminal: faltan 301 m. Si necesitas dar la vuelta antes, termina la jornada y abre una nueva en el otro sentido.',
+    );
+  });
+
+  it('a mitad del recorrido lo dice en kilometros', () => {
+    expect(motivoParaNoCambiarSentido(LARGO, 483)).toContain('faltan 3,2 km');
+  });
+
+  it('sin posiciones en el sentido actual (recien abrio o cambio) se acepta', () => {
+    expect(motivoParaNoCambiarSentido(LARGO, null)).toBeNull();
   });
 });

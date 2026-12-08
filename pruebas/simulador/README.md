@@ -66,11 +66,15 @@ Ejemplo: `SIMULADOR_AUTOS=2 docker compose --profile demo up -d simulador`.
 
 ## Qué dicen los registros
 
+Flujo nuevo (EVA 4): cada auto simulado hace lo mismo que un conductor con la app. Acepta las solicitudes que le caben, se detiene donde espera el grupo, marca la subida con el auto detenido y, entre 0,8 y 2,5 km más adelante, la bajada. Así, desde la app del pasajero se ve el viaje completo: código del grupo, «Vas en el SIMU02» y la calificación al bajar.
+
 ```
 Trazado 9001: Hospital Sotero del Rio 3.7 km / Plaza Puente Alto 3.7 km
 SIMU02 (sim9001-2@colectivos.ejemplo.cl) parte hacia Hospital Sotero del Rio con 4 asientos libres
-SIMU02 ve 1 persona(s) esperando adelante (la mas cercana a 640 m)
-SIMU02 se detiene 25 s a recoger a 1 persona(s): ya pueden marcar «Me subi»
+SIMU02 acepta a Camila (2): grupo 100
+SIMU02 se detiene a recoger al grupo 100 (Camila, 2)
+SIMU02 marca «Subió el 100»: quedan 2 asientos
+SIMU02 marca «Se bajó el 100»: quedan 4 asientos
 SIMU01 llega al terminal (Hospital Sotero del Rio); espera 60 s
 Autos SIMU01, SIMU02, SIMU03 y sus conductores quedan desactivados hasta la proxima simulacion
 ```
@@ -85,7 +89,7 @@ Autos SIMU01, SIMU02, SIMU03 y sus conductores quedan desactivados hasta la prox
 ## Ver llegar el colectivo desde la sala
 
 La app del pasajero usa la ubicación del teléfono, y la API solo acepta un
-aviso de espera («Estoy esperando») a menos de 200 m del recorrido. Desde
+pedido («Avisar al conductor») a menos de 200 m del recorrido. Desde
 la sala de clases eso no se cumple, así que la ubicación del pasajero
 también se simula. Las cuentas de la demo (`@colectivos.ejemplo.cl`) tienen
 la opción en la misma app, en cualquier navegador o celular:
@@ -109,10 +113,13 @@ por la mitad del recorrido en pocos minutos.
    hay un colectivo real en ruta durante la presentación).
 2. App del pasajero: el mapa con los colectivos moviéndose, «¿Qué colectivo
    me sirve?», y el tiempo de llegada del próximo.
-3. «Estoy esperando». En los registros del simulador se ve que el colectivo
-   que viene detecta a la persona esperando adelante.
-4. El colectivo se detiene en el punto: «Me subí». Luego «Ya bajé» y la
-   calificación del viaje.
+3. «Vienen hacia ti»: elegir «El primero que venga», 2 personas y «Avisar
+   al conductor». En unos segundos el simulador acepta y la app muestra el
+   código del grupo (100).
+4. El colectivo llega y se detiene: «Vas en el SIMU…, no tienes que hacer
+   nada más». Unos minutos después marca la bajada y aparece la calificación.
+   En la terminal, la base muestra el aviso con su estado y el abordaje con
+   su código (guion de la base en vivo).
 5. Cerrar con lo que falta: la prueba de campo con un colectivo real.
 
 Si el servidor o la red de la sala fallan, se muestra el video de respaldo

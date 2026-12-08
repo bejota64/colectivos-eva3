@@ -5,8 +5,12 @@
  * Mueve colectivos de prueba por el recorrido de un trazado, como si sus
  * conductores tuvieran la app abierta, y envia la posicion de cada uno cada
  * 5 segundos a la API real (POST /api/tiempo-real/posiciones). Avanza a unos
- * 25 km/h, se detiene a recoger a quien avisa que espera, cambia sus
- * asientos libres y en cada terminal da la vuelta.
+ * 25 km/h y en cada terminal da la vuelta.
+ *
+ * Flujo nuevo (EVA 4): hace lo mismo que un conductor con la app. Acepta
+ * las solicitudes que le caben, se detiene donde espera el grupo, marca
+ * «Subió el 100» con el auto detenido y, mas adelante, «Se bajó el 100».
+ * Asi la demo muestra el viaje completo sin nadie manejando.
  *
  * Usa SOLO cuentas y autos propios del simulador, separados de los de la
  * demo y de los reales:
@@ -82,17 +86,35 @@ export function avance(velocidadKmh, segundos, aleatorio) {
 }
 
 /**
- * Aviso de espera al que el colectivo debe detenerse ahora: el mas cercano
- * que no haya recogido ya, entre 0 m y lo que avanzara en este envio mas
- * METROS_PARA_DETENERSE (asi nunca se lo pasa de largo, ni yendo rapido).
+ * Flujo nuevo: el grupo aceptado donde el auto debe detenerse ahora, el mas
+ * cercano entre lo que avanzara en este envio mas METROS_PARA_DETENERSE (asi
+ * nunca se lo pasa de largo, ni yendo rapido). Usa los metros por el
+ * recorrido (metros_ruta) que da GET /jornadas/actual/pasajeros.
  */
-export function avisoParaRecoger(avisos, recogidos, paso = 0) {
+export function grupoParaRecoger(teEsperan, paso = 0) {
   return (
-    avisos
-      .filter((a) => a.metros_adelante >= 0 && a.metros_adelante <= paso + METROS_PARA_DETENERSE)
-      .filter((a) => !recogidos.has(a.numero_tramo))
-      .sort((a, b) => a.metros_adelante - b.metros_adelante)[0] ?? null
+    teEsperan
+      .filter((g) => typeof g.metros_ruta === 'number' && g.metros_ruta >= -20 && g.metros_ruta <= paso + METROS_PARA_DETENERSE)
+      .sort((a, b) => a.metros_ruta - b.metros_ruta)[0] ?? null
   );
+}
+
+/** Flujo nuevo: las solicitudes que el auto acepta, mientras le alcancen los asientos libres. */
+export function solicitudesQueCaben(solicitudes, libres) {
+  const aceptadas = [];
+  let quedan = libres;
+  for (const s of solicitudes) {
+    if (s.personas <= quedan) {
+      aceptadas.push(s);
+      quedan -= s.personas;
+    }
+  }
+  return aceptadas;
+}
+
+/** Cuantos metros mas adelante se baja un grupo: entre 800 m y 2,5 km. */
+export function metrosHastaBajar(aleatorio) {
+  return 800 + Math.round(aleatorio() * 1700);
 }
 
 /** Asientos libres dentro de 0..capacidad. */
@@ -306,30 +328,38 @@ export async function simular({
     }
     await cliente.pedir(c, 'POST', '/usuarios/yo/consentimientos/geolocalizacion');
 
-    let jornada = await cliente.pedir(c, 'GET', '/jornadas/actual');
-    if (jornada.estado !== 200) {
+    const abrirJornada = async () => {
       const libres = await cliente.pedir(c, 'GET', '/flota/vehiculos-disponibles');
       const auto = Array.isArray(libres.datos) ? libres.datos.find((v) => v.patente === f.vehiculo.patente) : null;
       if (!auto) throw new Error(`${f.vehiculo.patente} no esta libre: otra cuenta tiene una jornada abierta con el`);
-      jornada = await cliente.pedir(c, 'POST', '/jornadas', { vehiculo_id: auto.id, sentido_id: sentidos[inicio.sentido].id });
-      if (jornada.estado !== 201 && jornada.estado !== 200) {
-        throw new Error(`${f.correo}: no se pudo abrir jornada (${jornada.estado} ${JSON.stringify(jornada.datos)})`);
+      const abierta = await cliente.pedir(c, 'POST', '/jornadas', { vehiculo_id: auto.id, sentido_id: sentidos[inicio.sentido].id });
+      if (abierta.estado !== 201 && abierta.estado !== 200) {
+        throw new Error(`${f.correo}: no se pudo abrir jornada (${abierta.estado} ${JSON.stringify(abierta.datos)})`);
       }
-    }
+      return abierta;
+    };
+    let jornada = await cliente.pedir(c, 'GET', '/jornadas/actual');
+    if (jornada.estado !== 200) jornada = await abrirJornada();
     c.patente = jornada.datos.patente;
     c.capacidad = jornada.datos.capacidad;
     c.asientos = jornada.datos.asientos_disponibles;
     // Repartidos en ida y vuelta: si la jornada venia de antes en otro sentido, se cambia.
     c.sentido = inicio.sentido;
     if (sentidos[c.sentido].id !== jornada.datos.sentido_id) {
-      await cliente.pedir(c, 'PATCH', '/jornadas/actual/sentido', { sentido_id: sentidos[c.sentido].id });
+      const cambio = await cliente.pedir(c, 'PATCH', '/jornadas/actual/sentido', { sentido_id: sentidos[c.sentido].id });
+      if (cambio.estado === 422) {
+        // Quedo abierta de antes a mitad del recorrido, y el sentido solo se
+        // cambia en el terminal: se cierra y se abre otra en el sentido pedido.
+        await cliente.pedir(c, 'POST', '/jornadas/actual/cierre');
+        jornada = await abrirJornada();
+      }
     }
     c.metros = inicio.metros;
     c.detenidoHasta = 0;
     c.darVuelta = false;
-    c.subenAlPartir = 0;
-    c.avisoCerca = false;
-    c.recogidos = new Set();
+    c.recogiendo = null; // codigo del grupo que esta subiendo en esta parada
+    c.bajando = null; // codigo del grupo que se esta bajando
+    c.aBordo = []; // { codigo, bajaEn } metros donde se baja cada grupo
     colectivos.push(c);
     registrar(`${c.patente} (${c.correo}) parte hacia ${sentidos[c.sentido].destino} con ${c.asientos} asientos libres`);
   }
@@ -349,48 +379,58 @@ export async function simular({
       const sentido = sentidos[c.sentido];
       const total = largo(sentido.recorrido);
 
-      // Gente esperando adelante, como la ve la app del conductor: cada 15 s,
-      // o en cada envio si hay alguien a menos de 400 m (para no pasarse de largo).
-      let avisos = null;
-      if (vuelta % 3 === 0 || c.avisoCerca) {
-        const adelante = await cliente.pedir(c, 'GET', '/avisos-espera/adelante');
-        avisos = Array.isArray(adelante.datos) ? adelante.datos : [];
-        c.avisoCerca = avisos.some((a) => a.metros_adelante >= 0 && a.metros_adelante < 400);
-        const personas = avisos.reduce((suma, a) => suma + a.personas, 0);
-        if (personas > 0 && vuelta % 6 === 0) {
-          const cercano = Math.min(...avisos.map((a) => a.metros_adelante));
-          registrar(`${c.patente} ve ${personas} persona(s) esperando adelante (la mas cercana a ${Math.round(cercano)} m)`);
-        }
+      // Lo que ve la app del conductor: solicitudes, grupos que esperan y a bordo.
+      const panel = (await cliente.pedir(c, 'GET', '/jornadas/actual/pasajeros')).datos;
+      const teEsperan = Array.isArray(panel?.te_esperan) ? panel.te_esperan : [];
+      if (typeof panel?.asientos_disponibles === 'number') c.asientos = panel.asientos_disponibles;
+      // Acepta las solicitudes que le caben (un conductor real puede decir «No puedo»).
+      for (const s of solicitudesQueCaben(Array.isArray(panel?.solicitudes) ? panel.solicitudes : [], panel?.asientos_libres ?? 0)) {
+        const r = await cliente.pedir(c, 'POST', `/jornadas/actual/pasajeros/solicitudes/${s.solicitud_id}/aceptar`);
+        if (r.estado === 200) registrar(`${c.patente} acepta a ${s.nombre} (${s.personas}): grupo ${r.datos.codigo}`);
       }
 
       if (Date.now() >= c.detenidoHasta) {
-        if (c.darVuelta) {
-          // Fin de la espera en el terminal: pasa al otro sentido con gente nueva.
+        if (c.recogiendo !== null) {
+          // Fin de la parada, con el auto detenido: «Subió el 100».
+          const r = await cliente.pedir(c, 'POST', `/jornadas/actual/pasajeros/grupos/${c.recogiendo}/subio`);
+          if (r.estado === 200) {
+            c.aBordo.push({ codigo: c.recogiendo, bajaEn: c.metros + metrosHastaBajar(aleatorio) });
+            registrar(`${c.patente} marca «Subió el ${c.recogiendo}»: quedan ${r.datos.asientos_disponibles} asientos`);
+          } else {
+            registrar(`${c.patente} no pudo marcar la subida del ${c.recogiendo} (${r.estado} ${r.datos?.message ?? ''})`);
+          }
+          c.recogiendo = null;
+        } else if (c.bajando !== null) {
+          const r = await cliente.pedir(c, 'POST', `/jornadas/actual/pasajeros/grupos/${c.bajando}/bajo`);
+          if (r.estado === 200) registrar(`${c.patente} marca «Se bajó el ${c.bajando}»: quedan ${r.datos.asientos_disponibles} asientos`);
+          c.aBordo = c.aBordo.filter((g) => g.codigo !== c.bajando);
+          c.bajando = null;
+        } else if (c.darVuelta) {
+          // Fin de la espera en el terminal: todos bajaron; pasa al otro sentido con gente nueva.
+          for (const g of c.aBordo) await cliente.pedir(c, 'POST', `/jornadas/actual/pasajeros/grupos/${g.codigo}/bajo`);
+          c.aBordo = [];
           c.sentido = (c.sentido + 1) % sentidos.length;
           c.metros = 0;
           c.darVuelta = false;
-          c.recogidos.clear();
           c.asientos = acotar(Math.floor(aleatorio() * (c.capacidad + 1)), c.capacidad);
-          await cliente.pedir(c, 'PATCH', '/jornadas/actual/sentido', { sentido_id: sentidos[c.sentido].id });
+          const cambio = await cliente.pedir(c, 'PATCH', '/jornadas/actual/sentido', { sentido_id: sentidos[c.sentido].id });
+          if (cambio.estado !== 200) registrar(`${c.patente} no pudo cambiar de sentido en el terminal (${cambio.estado})`);
           await cliente.pedir(c, 'PATCH', '/jornadas/actual/asientos', { asientos_disponibles: c.asientos });
           registrar(`${c.patente} sale del terminal hacia ${sentidos[c.sentido].destino} con ${c.asientos} asientos libres`);
         } else {
-          if (c.subenAlPartir) {
-            // Terminada la parada: el conductor marca a los que subieron (en la app, «Se subio alguien»).
-            c.asientos = acotar(c.asientos - c.subenAlPartir, c.capacidad);
-            c.subenAlPartir = 0;
-            await cliente.pedir(c, 'PATCH', '/jornadas/actual/asientos', { asientos_disponibles: c.asientos });
-            registrar(`${c.patente} sigue con ${c.asientos} asientos libres`);
-          }
           const paso = avance(velocidadKmh, INTERVALO_S, aleatorio());
-          const aviso = avisos && c.asientos > 0 ? avisoParaRecoger(avisos, c.recogidos, paso) : null;
-          if (aviso) {
-            // Avanza hasta 10 m antes de quien espera y se detiene a recogerlo.
-            c.metros = Math.min(total, c.metros + Math.max(0, aviso.metros_adelante - 10));
-            c.recogidos.add(aviso.numero_tramo);
+          const grupo = grupoParaRecoger(teEsperan, paso);
+          const bajada = c.aBordo.find((g) => g.bajaEn <= c.metros + paso);
+          if (grupo) {
+            // Avanza hasta 10 m antes de donde espera el grupo y se detiene a recogerlo.
+            c.metros = Math.min(total, c.metros + Math.max(0, grupo.metros_ruta - 10));
+            c.recogiendo = grupo.codigo;
             c.detenidoHasta = Date.now() + PARADA_RECOGER_S * 1000;
-            c.subenAlPartir = aviso.personas;
-            registrar(`${c.patente} se detiene ${PARADA_RECOGER_S} s a recoger a ${aviso.personas} persona(s): ya pueden marcar «Me subi»`);
+            registrar(`${c.patente} se detiene a recoger al grupo ${grupo.codigo} (${grupo.nombre}, ${grupo.personas})`);
+          } else if (bajada) {
+            c.metros = Math.min(total, bajada.bajaEn);
+            c.bajando = bajada.codigo;
+            c.detenidoHasta = Date.now() + 2 * INTERVALO_S * 1000;
           } else {
             c.metros += paso;
             if (c.metros >= total) {
@@ -414,7 +454,7 @@ export async function simular({
       }
 
       // De vez en cuando alguien se baja o se sube en el camino.
-      if (!c.darVuelta && !c.subenAlPartir && Date.now() >= c.detenidoHasta && aleatorio() < 0.06) {
+      if (!c.darVuelta && c.recogiendo === null && c.bajando === null && Date.now() >= c.detenidoHasta && aleatorio() < 0.06) {
         const nuevo = acotar(c.asientos + (aleatorio() < 0.5 ? -1 : 1), c.capacidad);
         if (nuevo !== c.asientos) {
           c.asientos = nuevo;

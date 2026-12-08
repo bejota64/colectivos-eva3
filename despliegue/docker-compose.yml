@@ -89,6 +89,11 @@ services:
       # 100 peticiones por minuto por IP. Solo se sube durante una prueba de
       # carga (pruebas/README.md) y se vuelve a 100 al terminar.
       LIMITE_GENERAL_POR_MINUTO: ${LIMITE_GENERAL_POR_MINUTO:-100}
+      # «¿Cómo llego?»: buscador de direcciones de OpenStreetMap (Nominatim).
+      # Correo de contacto opcional (lo sugiere su politica de uso). Con
+      # GEOCODIFICADOR=desactivado solo se buscan los terminales del catalogo.
+      NOMINATIM_CONTACTO: ${NOMINATIM_CONTACTO:-}
+      GEOCODIFICADOR: ${GEOCODIFICADOR:-activo}
       TZ: America/Santiago
     depends_on:
       postgres:

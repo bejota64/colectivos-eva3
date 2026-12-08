@@ -228,9 +228,9 @@ describe('Seguridad del prototipo (Evaluacion 4)', () => {
     });
   });
 
-  describe('V-04 "Me subi" simultaneos no superan el tope diario (OWASP A06:2025, ISO 27002 8.28)', () => {
-    it('en la base: 12 registros simultaneos del mismo pasajero dejan exactamente 6', async () => {
-      // Se llama directo al repositorio, sin HTTP: asi las 12 inserciones
+  describe('V-04 Subidas simultaneas no superan el tope diario (OWASP A06:2025, ISO 27002 8.28)', () => {
+    it('en la base: 9 subidas simultaneas del mismo pasajero (codigos 100 a 900) dejan exactamente 6', async () => {
+      // Se llama directo al repositorio, sin HTTP: asi las 9 inserciones
       // llegan a PostgreSQL al mismo tiempo, que es la condicion de carrera.
       const { rows } = await admin.pg.query<{ id: string }>(
         `INSERT INTO usuarios (nombre_completo, correo_electronico, contrasena_hash, rol)
@@ -238,29 +238,43 @@ describe('Seguridad del prototipo (Evaluacion 4)', () => {
         [`${PREFIJO}carrera-${Date.now()}@ejemplo.cl`],
       );
       const pasajeroId = rows[0].id;
+      const { rows: antes } = await admin.pg.query<{ asientos_disponibles: number }>(
+        `SELECT asientos_disponibles FROM jornadas WHERE id = $1`,
+        [JORNADA_ABIERTA],
+      );
       const repositorio = app.get(AbordajesRepositorio);
-      const resultados = await Promise.all(
-        Array.from({ length: 12 }, () =>
-          repositorio.registrar({
-            pasajeroId,
-            jornadaId: JORNADA_ABIERTA,
-            distanciaM: 10,
-            maximoPorDia: MAXIMO_ABORDAJES_POR_DIA,
-          }),
-        ),
-      );
-      const { rows: conteo } = await admin.pg.query<{ total: number }>(
-        `SELECT count(*)::int AS total FROM abordajes WHERE pasajero_id = $1`,
-        [pasajeroId],
-      );
-      expect({
-        registrados: resultados.filter((r) => r !== null).length,
-        total: conteo[0].total,
-      }).toEqual({ registrados: MAXIMO_ABORDAJES_POR_DIA, total: MAXIMO_ABORDAJES_POR_DIA });
+      try {
+        const resultados = await Promise.all(
+          [100, 200, 300, 400, 500, 600, 700, 800, 900].map((codigo) =>
+            repositorio.registrarGrupo({
+              pasajeroId,
+              jornadaId: JORNADA_ABIERTA,
+              distanciaM: 10,
+              codigo,
+              personas: 1,
+              maximoPorDia: MAXIMO_ABORDAJES_POR_DIA,
+            }),
+          ),
+        );
+        const { rows: conteo } = await admin.pg.query<{ total: number }>(
+          `SELECT count(*)::int AS total FROM abordajes WHERE pasajero_id = $1`,
+          [pasajeroId],
+        );
+        expect({
+          registrados: resultados.filter((r) => r !== null).length,
+          total: conteo[0].total,
+        }).toEqual({ registrados: MAXIMO_ABORDAJES_POR_DIA, total: MAXIMO_ABORDAJES_POR_DIA });
+      } finally {
+        // Los grupos quedaron «a bordo» de la jornada 302: se bajan y se devuelven los asientos.
+        await admin.pg.query(`DELETE FROM abordajes WHERE pasajero_id = $1`, [pasajeroId]);
+        await admin.pg.query(`UPDATE jornadas SET asientos_disponibles = $2 WHERE id = $1`, [
+          JORNADA_ABIERTA,
+          antes[0].asientos_disponibles,
+        ]);
+      }
     });
 
-    it('por HTTP: con 5 viajes hoy, 12 "me subi" al mismo tiempo dejan exactamente 6', async () => {
-      // Pasajero nuevo con consentimiento de ubicacion.
+    it('por HTTP: con 6 viajes hoy, el pasajero no puede pedir otro colectivo (422)', async () => {
       const correo = `${PREFIJO}${Date.now()}@ejemplo.cl`;
       await request(servidor).post('/api/autenticacion/registro').send({
         nombre_completo: 'Persona de Prueba',
@@ -276,40 +290,32 @@ describe('Seguridad del prototipo (Evaluacion 4)', () => {
       await request(servidor)
         .post('/api/usuarios/yo/consentimientos/geolocalizacion')
         .set('Authorization', `Bearer ${token}`);
-
-      // Ya tiene 5 viajes hoy: le queda uno.
-      for (let i = 0; i < MAXIMO_ABORDAJES_POR_DIA - 1; i++) {
+      for (let i = 0; i < MAXIMO_ABORDAJES_POR_DIA; i++) {
         await admin.pg.query(
           `INSERT INTO abordajes (pasajero_id, jornada_id, sentido_id, distancia_al_vehiculo_m)
            VALUES ($1, $2, $3, 10)`,
-          [usuario.id, JORNADA_ABIERTA, SENTIDO_IDA],
+          [usuario.id, JORNADA_CERRADA, SENTIDO_IDA],
         );
       }
+      const r = await request(servidor)
+        .post('/api/avisos-espera')
+        .set('Authorization', `Bearer ${token}`)
+        .send({ sentido_id: SENTIDO_IDA, ...PUNTO_2, personas: 1 });
+      expect(r.status).toBe(422);
+      expect(JSON.stringify(r.body)).toContain('Ya registraste 6 viajes hoy');
+      expect(await admin.mongo.collection('avisos_espera').countDocuments({ pasajero_id: usuario.id })).toBe(0);
+    });
 
-      // El colectivo informa su posicion para que el "me subi" sea valido.
-      const posicion = await request(servidor)
-        .post('/api/tiempo-real/posiciones')
-        .set('Authorization', `Bearer ${tokens.conductor}`)
-        .send(PUNTO_2);
-      expect(posicion.status).toBe(201);
-
-      const respuestas = await Promise.all(
-        Array.from({ length: 12 }, () =>
-          request(servidor)
-            .post('/api/abordajes')
-            .set('Authorization', `Bearer ${token}`)
-            .send({ jornada_id: JORNADA_ABIERTA, ...PUNTO_2 }),
-        ),
-      );
-      const aceptados = respuestas.filter((r) => r.status === 201).length;
-      const { rows } = await admin.pg.query<{ total: number }>(
-        `SELECT count(*)::int AS total FROM abordajes WHERE pasajero_id = $1`,
-        [usuario.id],
-      );
-      expect({ aceptados, total: rows[0].total }).toEqual({
-        aceptados: 1,
-        total: MAXIMO_ABORDAJES_POR_DIA,
-      });
+    it('el pasajero ya no puede registrar su propia subida: la ruta antigua no existe y la del conductor es 403', async () => {
+      await request(servidor)
+        .post('/api/abordajes')
+        .set('Authorization', `Bearer ${tokens.pasajero}`)
+        .send({ jornada_id: JORNADA_ABIERTA, ...PUNTO_2 })
+        .expect(404);
+      await request(servidor)
+        .post('/api/jornadas/actual/pasajeros/grupos/100/subio')
+        .set('Authorization', `Bearer ${tokens.pasajero}`)
+        .expect(403);
     });
   });
 

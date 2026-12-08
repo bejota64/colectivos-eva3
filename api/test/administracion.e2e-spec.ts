@@ -250,7 +250,10 @@ describe('CU-13 Administracion de trazados y representantes', () => {
 
     it('el pasajero ya lo ve entre los trazados activos y su representante lo ve como suyo', async () => {
       const activos = await request(servidor).get('/api/trazados').set(conToken(pasajero)).expect(200);
-      expect((activos.body as { id: string }[]).map((t) => t.id)).toContain(nuevo.trazadoId);
+      const lista = activos.body as { id: string; linea_catalogo_id: number | null }[];
+      expect(lista.map((t) => t.id)).toContain(nuevo.trazadoId);
+      // La app del pasajero reconoce la linea del catalogo por esto, no por el numero (H-03).
+      expect(lista.find((t) => t.id === nuevo.trazadoId)?.linea_catalogo_id).toBe(lineaDibujada.id);
 
       const sesion = await iniciarSesion(nuevo.correo, CLAVE_REPRESENTANTE);
       const token = (sesion.body as { token_acceso: string }).token_acceso;

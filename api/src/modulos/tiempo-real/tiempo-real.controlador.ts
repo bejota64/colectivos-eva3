@@ -44,7 +44,7 @@ export class TiempoRealControlador {
   ) {
     const { latitud, longitud } = consulta;
     if ((latitud === undefined) !== (longitud === undefined)) {
-      throw new BadRequestException('Envia latitud y longitud juntas');
+      throw new BadRequestException('Envía latitud y longitud juntas');
     }
     const pasajero =
       latitud !== undefined && longitud !== undefined

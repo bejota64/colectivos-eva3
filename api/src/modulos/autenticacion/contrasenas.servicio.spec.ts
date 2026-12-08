@@ -27,10 +27,12 @@ describe('ContrasenasServicio', () => {
     ).toContain('15');
   });
 
-  it('rechaza contrasenas comunes aunque cumplan el largo', () => {
-    expect(contrasenas.revisarPolitica('Password1234', 'pasajero')).toContain(
-      'comun',
-    );
+  it('rechaza contrasenas comunes o faciles de adivinar aunque cumplan el largo', () => {
+    for (const debil of ['Password1234', 'aaaaaaaaaaaa', '123456789012']) {
+      expect(contrasenas.revisarPolitica(debil, 'pasajero')).toContain(
+        'fácil de adivinar',
+      );
+    }
   });
 
   it('rechaza mas de 64 caracteres', () => {

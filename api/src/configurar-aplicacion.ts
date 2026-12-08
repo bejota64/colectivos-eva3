@@ -2,6 +2,7 @@ import { ValidationPipe } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import cookieParser from 'cookie-parser';
+import { CaracteresControlPipe } from './comun/pipes/caracteres-control.pipe';
 import type { NextFunction, Request, Response } from 'express';
 import helmet from 'helmet';
 
@@ -34,6 +35,8 @@ export function configurarAplicacion(app: NestExpressApplication): void {
   app.useBodyParser('urlencoded', { limit: LIMITE_CUERPO, extended: false });
   app.use(cookieParser());
   app.useGlobalPipes(
+    // Antes de validar: ningun texto puede traer caracteres de control (D-26).
+    new CaracteresControlPipe(),
     new ValidationPipe({
       whitelist: true, // descarta campos que el DTO no declara
       forbidNonWhitelisted: true, // y ademas responde 400 si llegan

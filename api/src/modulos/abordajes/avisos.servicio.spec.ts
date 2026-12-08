@@ -10,10 +10,12 @@ import {
   SENTIDO_IDA,
 } from '../../../test/datos/recorrido-9001';
 import type { AvisoEsperaDoc } from '../../comun/mongo/mongo.servicio';
+import type { JornadasRepositorio } from '../jornadas/jornadas.repositorio';
 import type { JornadasServicio } from '../jornadas/jornadas.servicio';
 import type { UbicacionesRepositorio } from '../jornadas/ubicaciones.repositorio';
 import { RutasServicio } from '../trazados/rutas.servicio';
 import type { TrazadosRepositorio } from '../trazados/trazados.repositorio';
+import type { AbordajesRepositorio } from './abordajes.repositorio';
 import type { AvisosRepositorio } from './avisos.repositorio';
 import type { DemandaRepositorio } from './demanda.repositorio';
 import { AvisosServicio } from './avisos.servicio';
@@ -28,6 +30,7 @@ describe('AvisosServicio ("estoy esperando")', () => {
   let sumas: { numeroTramo: number; personas: number }[];
   let fallaPostgres: boolean;
   let consentimiento: { acepto: boolean };
+  let viajesHoy: number;
   let servicio: AvisosServicio;
 
   beforeEach(() => {
@@ -35,6 +38,7 @@ describe('AvisosServicio ("estoy esperando")', () => {
     sumas = [];
     fallaPostgres = false;
     consentimiento = { acepto: true };
+    viajesHoy = 0;
 
     const avisosFalso = {
       buscar: (id: string) => Promise.resolve(avisos.find((a) => a.pasajero_id === id) ?? null),
@@ -82,6 +86,8 @@ describe('AvisosServicio ("estoy esperando")', () => {
       crearConsentimientos(consentimiento),
       {} as JornadasServicio,
       {} as UbicacionesRepositorio,
+      {} as JornadasRepositorio,
+      { contarDeHoy: () => Promise.resolve(viajesHoy) } as unknown as AbordajesRepositorio,
     );
   });
 
@@ -149,6 +155,13 @@ describe('AvisosServicio ("estoy esperando")', () => {
     consentimiento.acepto = false;
     await expect(avisar(AHORA)).rejects.toBeInstanceOf(ForbiddenException);
     expect(avisos).toHaveLength(0);
+  });
+
+  it('regla 9: con 6 viajes hoy no puede pedir otro colectivo (422) y no escribe nada', async () => {
+    viajesHoy = 6;
+    await expect(avisar(AHORA)).rejects.toThrow('Ya registraste 6 viajes hoy');
+    expect(avisos).toHaveLength(0);
+    expect(sumas).toHaveLength(0);
   });
 
   it('cancelar sin un aviso activo responde 404', async () => {

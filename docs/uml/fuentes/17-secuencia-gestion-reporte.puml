@@ -1,0 +1,42 @@
+@startuml 17-secuencia-gestion-reporte
+!include estilo.iuml
+!include secuencia-estilo.iuml
+title Diagrama de secuencia: el representante gestiona una queja (CU-11)
+
+actor "Representante" as R
+participant "Panel" as W
+box "API NestJS" #FAFAFB
+  participant "Guards globales" as G
+  participant "Gestión de reportes\n(servicio)" as S
+  participant "Pertenencia\n(servicio)" as PE
+  participant "Auditoría" as A
+end box
+database "PostgreSQL\nreportes" as PG
+database "MongoDB\nregistro_eventos" as MG
+
+R -> W : cambia el estado y escribe la respuesta
+W -> G : PATCH /api/trazados/{t}/reportes/{r}
+G -> G : sesión válida y rol representante
+G -> S : gestionar(t, r, cambio)
+S -> PE : exigirTrazadoPropio(t)
+alt el trazado no es suyo
+  PE -> A : acceso_denegado
+  A -> MG : insert
+  PE --> W : 404 (no confirma que el trazado exista)
+else es suyo
+  S -> PG : SELECT del reporte, sin datos del pasajero
+  S -> S : ¿transición válida?\n¿trae respuesta si se cierra?
+  alt transición inválida o falta la respuesta
+    S --> W : 422 con el motivo
+  else válida
+    S -> PG : UPDATE … WHERE id = r AND estado = anterior
+    alt otra persona lo cambió entre medio (0 filas)
+      S --> W : 409 «El reporte cambió mientras lo revisabas»
+    else actualizado
+      S -> A : cambio_estado_reporte
+      A -> MG : insert (la API no puede editar ni borrar eventos)
+      S --> W : 200 reporte actualizado
+    end
+  end
+end
+@enduml

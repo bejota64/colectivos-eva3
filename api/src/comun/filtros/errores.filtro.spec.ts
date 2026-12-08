@@ -5,7 +5,7 @@ import {
 } from '@nestjs/common';
 import { crearAuditoriaFalsa } from '../../../test/datos/recorrido-9001';
 import type { AuditoriaServicio } from '../../modulos/auditoria/auditoria.servicio';
-import { ErroresFiltro } from './errores.filtro';
+import { ErroresFiltro, esBaseNoDisponible, MENSAJE_NO_DISPONIBLE } from './errores.filtro';
 
 /** OWASP A10:2025: lo que ve el cliente cuando algo falla. */
 describe('ErroresFiltro', () => {
@@ -48,6 +48,23 @@ describe('ErroresFiltro', () => {
     expect(enviado.estado).toBe(500);
     expect(JSON.stringify(enviado.cuerpo)).not.toContain('usuarios');
     expect(JSON.stringify(enviado.cuerpo)).not.toContain('.ts');
+  });
+
+  it('una base caida responde 503 con un mensaje claro, no 500 (prueba de fallas)', () => {
+    const pgCaido = Object.assign(new Error('connect ECONNREFUSED 10.0.0.2:5432'), { code: 'ECONNREFUSED' });
+    filtro.catch(pgCaido, host());
+    expect(enviado.estado).toBe(503);
+    expect(enviado.cuerpo).toEqual({ statusCode: 503, message: MENSAJE_NO_DISPONIBLE });
+    expect(JSON.stringify(enviado.cuerpo)).not.toContain('5432');
+  });
+
+  it('reconoce PostgreSQL y MongoDB caidos, pero no un error de SQL', () => {
+    const mongo = Object.assign(new Error('Server selection timed out after 3000 ms'), { name: 'MongoServerSelectionError' });
+    expect(esBaseNoDisponible(mongo)).toBe(true);
+    expect(esBaseNoDisponible(Object.assign(new Error('terminating connection'), { code: '57P01' }))).toBe(true);
+    expect(esBaseNoDisponible(new Error('Connection terminated unexpectedly'))).toBe(true);
+    expect(esBaseNoDisponible(Object.assign(new Error('syntax error'), { code: '42601' }))).toBe(false);
+    expect(esBaseNoDisponible(null)).toBe(false);
   });
 
   it('un error previsto sale con su codigo y su mensaje', () => {

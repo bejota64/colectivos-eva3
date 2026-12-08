@@ -4,12 +4,14 @@ import { test } from 'node:test';
 import {
   acotar,
   avance,
-  avisoParaRecoger,
   correoSimulado,
   esPatenteSimulada,
+  grupoParaRecoger,
   largo,
+  metrosHastaBajar,
   patenteSimulada,
   puntoEn,
+  solicitudesQueCaben,
   ubicacionInicial,
 } from './simular-colectivos.mjs';
 
@@ -43,21 +45,36 @@ test('a 25 km/h avanza entre 29,5 y 40 m cada 5 s (nunca una velocidad imposible
   assert.ok((avance(25, 5, 0.999) / 5) * 3.6 < 150);
 });
 
-test('se detiene por el aviso mas cercano dentro de 60 m, una sola vez por tramo', () => {
-  const avisos = [
-    { metros_adelante: 300, numero_tramo: 4, personas: 1 },
-    { metros_adelante: 40, numero_tramo: 3, personas: 2 },
-    { metros_adelante: -20, numero_tramo: 2, personas: 1 },
+test('se detiene por el grupo aceptado mas cercano dentro de 60 m por el recorrido', () => {
+  const grupos = [
+    { codigo: 200, metros_ruta: 300, personas: 1 },
+    { codigo: 100, metros_ruta: 40, personas: 2 },
+    { codigo: 300, metros_ruta: -400, personas: 1 },
   ];
-  assert.deepEqual(avisoParaRecoger(avisos, new Set()), avisos[1]);
-  assert.equal(avisoParaRecoger(avisos, new Set([3])), null);
-  assert.equal(avisoParaRecoger([], new Set()), null);
+  assert.deepEqual(grupoParaRecoger(grupos), grupos[1]);
+  assert.equal(grupoParaRecoger([grupos[2]]), null);
+  assert.equal(grupoParaRecoger([]), null);
 });
 
-test('no se pasa de largo: si en este envio avanza 280 m, considera avisos hasta 340 m', () => {
-  const avisos = [{ metros_adelante: 300, numero_tramo: 4, personas: 1 }];
-  assert.equal(avisoParaRecoger(avisos, new Set()), null);
-  assert.deepEqual(avisoParaRecoger(avisos, new Set(), 280), avisos[0]);
+test('no se pasa de largo: si en este envio avanza 280 m, considera grupos hasta 340 m', () => {
+  const grupos = [{ codigo: 100, metros_ruta: 300, personas: 1 }];
+  assert.equal(grupoParaRecoger(grupos), null);
+  assert.deepEqual(grupoParaRecoger(grupos, 280), grupos[0]);
+});
+
+test('acepta solicitudes mientras le alcancen los asientos libres', () => {
+  const pedidos = [
+    { solicitud_id: 'a', personas: 2 },
+    { solicitud_id: 'b', personas: 3 },
+    { solicitud_id: 'c', personas: 1 },
+  ];
+  assert.deepEqual(solicitudesQueCaben(pedidos, 3).map((s) => s.solicitud_id), ['a', 'c']);
+  assert.deepEqual(solicitudesQueCaben(pedidos, 0), []);
+});
+
+test('cada grupo se baja entre 800 m y 2,5 km mas adelante', () => {
+  assert.equal(metrosHastaBajar(() => 0), 800);
+  assert.equal(metrosHastaBajar(() => 1), 2500);
 });
 
 test('los asientos libres quedan entre 0 y la capacidad', () => {

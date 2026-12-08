@@ -34,7 +34,7 @@ export class RegistroDto {
 
   @IsBoolean()
   @Equals(true, {
-    message: 'Debes aceptar los terminos de uso y la politica de privacidad',
+    message: 'Debes aceptar los términos de uso y la política de privacidad',
   })
   acepta_terminos!: boolean;
 }

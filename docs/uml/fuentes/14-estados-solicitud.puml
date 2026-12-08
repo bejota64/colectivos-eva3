@@ -1,0 +1,25 @@
+@startuml 14-estados-solicitud
+!include estilo.iuml
+!include estados-estilo.iuml
+title Diagrama de estados: solicitud de viaje (aviso de espera)
+
+[*] --> pendiente : el pasajero toca\n«Avisar al conductor»
+state pendiente #FFF3CC : 30 s para responder\nentry / aparece en el panel del conductor
+pendiente --> pendiente : «no puedo» de un auto, cuando era\npara «el primero que venga»\n/ ese auto deja de verla
+pendiente --> aceptado : un conductor acepta a tiempo\n/ código 100…900 y asientos apartados
+pendiente --> rechazado : «no puedo» del auto elegido
+pendiente --> vencido : pasan 30 s sin respuesta\n(se calcula al leer)
+pendiente --> cancelado : el pasajero cancela
+state aceptado #FFF3CC : el pasajero ve su código\nel grupo aparece en «Te esperan»
+aceptado --> a_bordo : «Subió el 100»\n[auto detenido y a ≤ 200 m]\n/ abordaje en PostgreSQL
+aceptado --> no_estaba : «No estaba»\n[auto detenido y a ≤ 200 m]\n/ libera el código
+aceptado --> cancelado : el pasajero cancela\n/ libera el código
+state a_bordo : sigue el viaje en «abordajes»\nhasta «Se bajó el 100»
+rechazado --> [*]
+vencido --> [*]
+cancelado --> [*]
+no_estaba --> [*]
+a_bordo --> [*]
+
+note "Un pasajero tiene una sola solicitud a la vez. Al pedir de nuevo,\nel mismo documento parte otra vez en «pendiente» con otro solicitud_id.\nMongoDB lo borra solo cuando pasa su vencimiento (20 min, índice TTL)." as N
+@enduml

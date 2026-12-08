@@ -183,7 +183,7 @@ describe('Operacion: jornada, mapa, "me subi", calificacion y panel', () => {
     });
   });
 
-  describe('Mapa y "me subi" (OWASP A06: solo opina quien viajo)', () => {
+  describe('Mapa y calificacion (OWASP A06: solo opina quien viajo)', () => {
     it('el pasajero ve el colectivo con sus minutos estimados', async () => {
       const r = await request(servidor)
         .get(`/api/tiempo-real/colectivos?sentido_id=${SENTIDO_IDA}&latitud=-33.5975&longitud=-70.5781`)
@@ -195,23 +195,19 @@ describe('Operacion: jornada, mapa, "me subi", calificacion y panel', () => {
       expect(zzzz01?.minutos_estimados).toBe(3);
     });
 
-    it('lejos del colectivo no puede marcar "me subi" (422)', async () => {
-      const r = await request(servidor)
-        .post('/api/abordajes')
-        .set('Authorization', `Bearer ${tokenPasajero}`)
-        .send({ jornada_id: JORNADA, ...FUERA_DEL_RECORRIDO });
-      expect(r.status).toBe(422);
-    });
-
-    it('cerca del colectivo registra el viaje y guarda solo la distancia', async () => {
-      const r = await request(servidor)
-        .post('/api/abordajes')
-        .set('Authorization', `Bearer ${tokenPasajero}`)
-        .send({ jornada_id: JORNADA, ...PUNTO_2 });
-      expect(r.status).toBe(201);
-      const cuerpo = r.body as { id: string; distancia_al_vehiculo_m: number };
-      abordajesCreados.push(cuerpo.id);
-      expect(cuerpo.distancia_al_vehiculo_m).toBeLessThan(200);
+    it('un viaje registrado por el conductor aparece en «Mis viajes», sin coordenadas', async () => {
+      // La subida la marca el conductor (flujo-nuevo.e2e-spec.ts); aqui se
+      // crea el viaje directo en la base, como queda despues de esa marca.
+      const { rows } = await admin.pg.query<{ id: string }>(
+        `INSERT INTO abordajes (pasajero_id, jornada_id, sentido_id, distancia_al_vehiculo_m, codigo, personas, bajado_en)
+         SELECT id, $2, $3, 35, 100, 1, now() FROM usuarios WHERE correo_electronico = $1
+         RETURNING id`,
+        [PASAJERO, JORNADA, SENTIDO_IDA],
+      );
+      abordajesCreados.push(rows[0].id);
+      const r = await request(servidor).get('/api/abordajes/mios').set('Authorization', `Bearer ${tokenPasajero}`);
+      expect(r.status).toBe(200);
+      expect((r.body as { id: string }[]).some((v) => v.id === rows[0].id)).toBe(true);
       expect(JSON.stringify(r.body)).not.toContain('latitud');
     });
 

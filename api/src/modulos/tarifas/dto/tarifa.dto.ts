@@ -20,10 +20,10 @@ export class TarifaDto {
 
   /** Franja horaria HH:MM. Ambas o ninguna (ninguna = todo el dia). */
   @IsOptional()
-  @Matches(HORA, { message: 'hora_inicio debe ser HH:MM' })
+  @Matches(HORA, { message: 'La hora de inicio debe tener el formato HH:MM' })
   hora_inicio?: string;
 
   @IsOptional()
-  @Matches(HORA, { message: 'hora_fin debe ser HH:MM' })
+  @Matches(HORA, { message: 'La hora de término debe tener el formato HH:MM' })
   hora_fin?: string;
 }

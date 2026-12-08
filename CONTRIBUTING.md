@@ -44,7 +44,7 @@ Formato: `Área: qué cambia`, en presente y en español.
 API: agrega reportes de queja o felicitación
 Web: pantalla de calificación del pasajero
 BD: índice para la consulta de demanda por hora
-Pruebas: casos de borde del "me subí" (200 y 201 m)
+Pruebas: casos de borde de la subida del grupo (200 y 201 m)
 Docs: paso de instalación de Docker Desktop
 Corrige: asientos negativos al cerrar la jornada
 ```

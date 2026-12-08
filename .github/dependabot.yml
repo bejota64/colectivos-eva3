@@ -1,0 +1,42 @@
+# Plan de mantencion: Dependabot revisa cada semana si hay versiones nuevas
+# de las librerias (con prioridad las que corrigen vulnerabilidades) y abre
+# un pull request por cada una. Pasan por las mismas pruebas y aprobacion
+# que cualquier cambio: nada se actualiza solo en el servidor.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /api
+    schedule:
+      interval: weekly
+      day: monday
+      timezone: America/Santiago
+    open-pull-requests-limit: 5
+    groups:
+      nestjs:
+        patterns: ["@nestjs/*"]
+
+  - package-ecosystem: npm
+    directory: /web
+    schedule:
+      interval: weekly
+      day: monday
+      timezone: America/Santiago
+    open-pull-requests-limit: 5
+    groups:
+      react:
+        patterns: ["react", "react-dom", "@types/react*"]
+
+  - package-ecosystem: docker
+    directory: /api
+    schedule:
+      interval: monthly
+
+  - package-ecosystem: docker
+    directory: /web
+    schedule:
+      interval: monthly
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly

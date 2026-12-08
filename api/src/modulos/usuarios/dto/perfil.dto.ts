@@ -15,6 +15,6 @@ export class PerfilDto {
   @Transform(({ value }: { value: unknown }) =>
     typeof value === 'string' ? value.replace(/[\s-]/g, '') : value,
   )
-  @Matches(/^\+?[0-9]{8,15}$/, { message: 'telefono debe tener entre 8 y 15 digitos' })
+  @Matches(/^\+?[0-9]{8,15}$/, { message: 'El teléfono debe tener entre 8 y 15 dígitos' })
   telefono?: string;
 }

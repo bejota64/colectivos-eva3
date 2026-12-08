@@ -51,9 +51,17 @@ describe('Catalogo de recorridos', () => {
     });
 
     it('usa hasta 4 palabras de 2 letras o mas', () => {
-      expect(palabras('Av Concha y Toro')).toEqual(['av', 'concha', 'toro']);
+      expect(palabras('Concha y Toro')).toEqual(['concha', 'toro']);
       expect(palabras('a b c d e f gg hh ii jj kk')).toEqual(['gg', 'hh', 'ii', 'jj']);
       expect(palabras(undefined)).toEqual([]);
+    });
+
+    it('deja fuera las palabras genericas si queda otra (H-02)', () => {
+      expect(palabras('Hospital Sótero')).toEqual(['sotero']);
+      expect(palabras('Av. Concha y Toro')).toEqual(['concha', 'toro']);
+      expect(palabras('Estación Las Mercedes')).toEqual(['mercedes']);
+      expect(palabras('Hospital')).toEqual(['hospital']);
+      expect(palabras('de la')).toEqual(['de', 'la']);
     });
   });
 

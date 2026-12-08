@@ -93,8 +93,17 @@ $$;
 
 -- ---------------------------------------------------------------------
 -- 4. Crear un trazado a partir de una linea del catalogo oficial: copia el
---    recorrido real de ida y de vuelta (catalogo_puntos) a puntos_ruta.
+--    recorrido real de ida y de vuelta (catalogo_puntos) a puntos_ruta y
+--    guarda de que linea salio.
 -- ---------------------------------------------------------------------
+
+-- La app del pasajero usa esta columna para saber que linea del catalogo
+-- «usa la aplicacion». No basta con el numero: el trazado ficticio 9001 de
+-- la demo no es la linea 9001 real (San Miguel - La Florida). Queda vacia en
+-- los trazados que no salen del catalogo. Va aqui y no en 01_esquema.sql
+-- porque el catalogo se crea en 04_catalogo.sql.
+ALTER TABLE trazados ADD COLUMN linea_catalogo_id integer REFERENCES catalogo_lineas (id);
+
 CREATE FUNCTION administrar_crear_trazado(
     p_administrador uuid,
     p_codigo text,
@@ -133,8 +142,8 @@ BEGIN
             USING ERRCODE = '22023';
     END IF;
 
-    INSERT INTO trazados (codigo, nombre, comuna, representante_id)
-    VALUES (btrim(p_codigo), btrim(p_nombre), btrim(p_comuna), p_representante)
+    INSERT INTO trazados (codigo, nombre, comuna, representante_id, linea_catalogo_id)
+    VALUES (btrim(p_codigo), btrim(p_nombre), btrim(p_comuna), p_representante, p_linea_catalogo)
     RETURNING id INTO v_trazado;
 
     INSERT INTO sentidos (trazado_id, sentido, origen, destino)

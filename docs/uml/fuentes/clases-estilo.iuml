@@ -1,0 +1,12 @@
+skinparam ClassBackgroundColor #FFFFFF
+skinparam ClassBorderColor #1F2023
+skinparam ClassHeaderBackgroundColor #F4F5F7
+skinparam ClassAttributeIconSize 0
+skinparam ClassFontStyle bold
+skinparam ClassAttributeFontSize 12
+skinparam ClassStereotypeFontSize 11
+skinparam CircledCharacterRadius 0
+hide circle
+hide empty members
+skinparam nodesep 35
+skinparam ranksep 55

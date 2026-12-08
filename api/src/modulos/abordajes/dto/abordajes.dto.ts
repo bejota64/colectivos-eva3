@@ -1,4 +1,4 @@
-import { IsInt, IsNumber, IsUUID, Max, Min } from 'class-validator';
+import { IsInt, IsNumber, IsOptional, IsUUID, Max, Min } from 'class-validator';
 
 /** Ubicacion del pasajero, acotada a Chile como en el esquema. */
 class UbicacionPasajeroDto {
@@ -22,9 +22,9 @@ export class AvisoEsperaDto extends UbicacionPasajeroDto {
   @Min(1)
   @Max(4)
   personas!: number;
-}
 
-export class AbordajeDto extends UbicacionPasajeroDto {
+  /** Flujo nuevo: el colectivo elegido. Sin este campo, el aviso va al primero que acepte. */
+  @IsOptional()
   @IsUUID('4')
-  jornada_id!: string;
+  jornada_id?: string;
 }

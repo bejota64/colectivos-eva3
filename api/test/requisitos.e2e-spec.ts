@@ -20,6 +20,7 @@ const CLAVE_NUEVA = 'caballo-pila-grapa-azul';
 const TRAZADO = '00000000-0000-4000-8000-000000000100';
 const OTRO_TRAZADO = '00000000-0000-4000-8000-000000000999';
 const SENTIDO_IDA = '00000000-0000-4000-8000-000000000101';
+const SENTIDO_VUELTA = '00000000-0000-4000-8000-000000000102';
 const JORNADA_ABIERTA = '00000000-0000-4000-8000-000000000302';
 const VEHICULO_EN_SERVICIO = '00000000-0000-4000-8000-000000000201';
 const VEHICULO_LIBRE = '00000000-0000-4000-8000-000000000203';
@@ -204,6 +205,46 @@ describe('Requisitos del MVP (Evaluacion 4)', () => {
         .send({ vehiculo_id: VEHICULO_LIBRE, sentido_id: SENTIDO_IDA });
       expect(jornada.status).toBe(201);
       conductor.jornada = (jornada.body as { id: string }).id;
+    });
+
+    // CU-08: el sentido se cambia en el terminal (a 300 m o menos del final del recorrido).
+    const cambiarSentido = (sentidoId: string) =>
+      request(servidor).patch('/api/jornadas/actual/sentido').set(conToken(conductor.token)).send({ sentido_id: sentidoId });
+    const enviarPosicion = (latitud: number, longitud: number) =>
+      request(servidor).post('/api/tiempo-real/posiciones').set(conToken(conductor.token)).send({ latitud, longitud });
+
+    it('CU-08: sin posiciones todavia puede corregir el sentido elegido', async () => {
+      expect([(await cambiarSentido(SENTIDO_VUELTA)).status, (await cambiarSentido(SENTIDO_IDA)).status]).toEqual([200, 200]);
+    });
+
+    it('CU-08: a mitad del recorrido no cambia de sentido (422) y la API dice cuanto falta', async () => {
+      // Punto 5 del recorrido de ida: 1959 m de 3746.
+      const posicion = await enviarPosicion(-33.5931, -70.579);
+      expect(posicion.status).toBe(201);
+      const faltan = (posicion.body as { metros_al_terminal: number }).metros_al_terminal;
+      expect(faltan).toBeGreaterThan(1750);
+      expect(faltan).toBeLessThan(1820);
+
+      const r = await cambiarSentido(SENTIDO_VUELTA);
+      expect(r.status).toBe(422);
+      expect(JSON.stringify(r.body)).toContain('faltan 1,8 km');
+      const actual = await request(servidor).get('/api/jornadas/actual').set(conToken(conductor.token));
+      expect((actual.body as { sentido_id: string }).sentido_id).toBe(SENTIDO_IDA);
+    });
+
+    it('CU-08: al llegar al terminal si cambia de sentido', async () => {
+      // No hay un auto real que maneje 1,8 km: la posicion anterior se deja con
+      // 2 minutos de antiguedad para que el control de «salto imposible» no la use.
+      await admin.mongo
+        .collection('ubicaciones_vehiculos')
+        .updateMany({ jornada_id: conductor.jornada }, { $set: { registrada_en: new Date(Date.now() - 120_000) } });
+      const terminal = await enviarPosicion(-33.5772, -70.5818);
+      expect(terminal.status).toBe(201);
+      expect((terminal.body as { metros_al_terminal: number }).metros_al_terminal).toBe(0);
+
+      expect((await cambiarSentido(SENTIDO_VUELTA)).status).toBe(200);
+      const actual = await request(servidor).get('/api/jornadas/actual').set(conToken(conductor.token));
+      expect((actual.body as { sentido_id: string }).sentido_id).toBe(SENTIDO_VUELTA);
     });
 
     it('un correo que ya tiene cuenta responde 409 y una contrasena comun 400', async () => {

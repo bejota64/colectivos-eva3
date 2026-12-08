@@ -144,6 +144,30 @@ describe('Autenticacion y control de acceso', () => {
       expect(comun.status).toBe(400);
     });
 
+    it('S1: rechaza una contrasena larga pero facil de adivinar (H-04)', async () => {
+      for (const contrasena of ['aaaaaaaaaaaa', '123456789012', 'qwertyuiopas']) {
+        const respuesta = await request(servidor).post('/api/autenticacion/registro').send({
+          nombre_completo: 'Persona de Prueba',
+          correo_electronico: correoNuevo(),
+          contrasena,
+          acepta_terminos: true,
+        });
+        expect(respuesta.status).toBe(400);
+        expect(JSON.stringify(respuesta.body)).toContain('fácil de adivinar');
+      }
+    });
+
+    it('rechaza caracteres de control en el texto, como el byte nulo (D-26)', async () => {
+      const respuesta = await request(servidor).post('/api/autenticacion/registro').send({
+        nombre_completo: 'Persona\u0000de Prueba',
+        correo_electronico: correoNuevo(),
+        contrasena: 'caballo-pila-grapa-azul',
+        acepta_terminos: true,
+      });
+      expect(respuesta.status).toBe(400);
+      expect(JSON.stringify(respuesta.body)).toContain('caracteres no permitidos');
+    });
+
     it('exige aceptar los terminos', async () => {
       const respuesta = await request(servidor)
         .post('/api/autenticacion/registro')

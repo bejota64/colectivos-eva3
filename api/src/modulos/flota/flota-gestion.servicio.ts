@@ -51,7 +51,7 @@ export class FlotaGestionServicio {
     await this.exigirPropio(trazadoId, sesion, 'crear_vehiculo');
     const vehiculo = await this.flota.crearVehiculo(trazadoId, datos);
     if (!vehiculo) {
-      throw new ConflictException('Ya existe un vehiculo con esa patente');
+      throw new ConflictException('Ya existe un vehículo con esa patente');
     }
     await this.registrar(sesion, {
       entidad: 'vehiculo',
@@ -72,14 +72,14 @@ export class FlotaGestionServicio {
     await this.exigirPropio(trazadoId, sesion, 'cambiar_vehiculo');
     const actual = await this.flota.buscarVehiculoGestion(vehiculoId, trazadoId);
     if (!actual) {
-      throw new NotFoundException('Vehiculo no encontrado');
+      throw new NotFoundException('Vehículo no encontrado');
     }
     if (actual.en_servicio) {
-      throw new ConflictException('El vehiculo esta en una jornada abierta: espera a que termine');
+      throw new ConflictException('El vehículo está en una jornada abierta: espera a que termine');
     }
     const vehiculo = await this.flota.actualizarVehiculo(vehiculoId, trazadoId, cambios);
     if (!vehiculo) {
-      throw new ConflictException('El vehiculo esta en una jornada abierta: espera a que termine');
+      throw new ConflictException('El vehículo está en una jornada abierta: espera a que termine');
     }
     await this.registrar(sesion, {
       entidad: 'vehiculo',

@@ -19,6 +19,7 @@ import { JornadasServicio } from '../jornadas/jornadas.servicio';
 import {
   VELOCIDAD_MAXIMA_CREIBLE_KMH,
   VIGENCIA_POSICION_S,
+  metrosAlTerminal,
   velocidadEntre,
 } from '../jornadas/reglas-jornada';
 import { UbicacionesRepositorio } from '../jornadas/ubicaciones.repositorio';
@@ -26,6 +27,7 @@ import {
   MAXIMO_DISTANCIA_AL_RECORRIDO_M,
   RutasServicio,
 } from '../trazados/rutas.servicio';
+import { LLEGANDO_M, metrosPorRecorrer, yaPaso } from '../abordajes/reglas-solicitud';
 import { TrazadosRepositorio } from '../trazados/trazados.repositorio';
 import { ConsentimientosServicio } from '../usuarios/consentimientos.servicio';
 
@@ -40,8 +42,13 @@ export interface ColectivoVisible {
   actualizado_hace_s: number;
   /** true si la ultima señal tiene mas de 30 s: la web lo muestra atenuado (CU-03). */
   atenuado: boolean;
-  /** null si no se envio la ubicacion del pasajero o si el colectivo ya paso. */
+  /** null si no se envio la ubicacion del pasajero o si el colectivo ya paso; 0 si esta llegando. */
   minutos_estimados: number | null;
+  /**
+   * Flujo nuevo: true si todavia no pasa por donde esta el pasajero, false si
+   * ya paso (la lista «Vienen hacia ti» lo oculta) y null sin su ubicacion.
+   */
+  viene_hacia_ti: boolean | null;
 }
 
 /** CU-03: con mas de 30 s sin señal el colectivo se ve atenuado... */
@@ -90,7 +97,7 @@ export class TiempoRealServicio {
     const jornada = await this.jornadasServicio.exigirAbierta(conductorId);
     await this.consentimientos.exigirGeolocalizacion(conductorId);
     if (!jornada.sentido_actual_id) {
-      throw new ConflictException('Elige el sentido antes de enviar tu posicion');
+      throw new ConflictException('Elige el sentido antes de enviar tu posición');
     }
 
     const coordenada = { latitud: datos.latitud, longitud: datos.longitud };
@@ -103,7 +110,7 @@ export class TiempoRealServicio {
       proyeccion.distanciaAlRecorridoM > MAXIMO_DISTANCIA_AL_RECORRIDO_M
     ) {
       throw new UnprocessableEntityException(
-        'La posicion esta fuera del recorrido',
+        'La posición está fuera del recorrido',
       );
     }
 
@@ -130,7 +137,7 @@ export class TiempoRealServicio {
       : null;
     if (calculada !== null && calculada > VELOCIDAD_MAXIMA_CREIBLE_KMH) {
       throw new UnprocessableEntityException(
-        'La posicion no es coherente con la anterior',
+        'La posición no es coherente con la anterior',
       );
     }
 
@@ -153,6 +160,11 @@ export class TiempoRealServicio {
       distancia_ruta_m: proyeccion.distanciaRutaM,
       numero_tramo: numeroTramo(proyeccion.distanciaRutaM),
       velocidad_kmh: Math.round(velocidad * 10) / 10,
+      // La app del conductor activa «cambiar de sentido» al llegar al terminal.
+      metros_al_terminal: metrosAlTerminal(
+        await this.rutas.largo(jornada.sentido_actual_id),
+        proyeccion.distanciaRutaM,
+      ),
     };
   }
 
@@ -188,7 +200,7 @@ export class TiempoRealServicio {
       (!proyeccionPasajero ||
         proyeccionPasajero.distanciaAlRecorridoM > MAXIMO_DISTANCIA_AL_RECORRIDO_M)
     ) {
-      throw new BadRequestException('Tu ubicacion esta fuera del recorrido');
+      throw new BadRequestException('Tu ubicación está fuera del recorrido');
     }
 
     const visibles: ColectivoVisible[] = [];
@@ -198,8 +210,11 @@ export class TiempoRealServicio {
       const edad = (ahora.getTime() - ultima.registrada_en.getTime()) / 1000;
       if (edad > SENAL_OCULTA_S) continue;
 
+      const paso = proyeccionPasajero
+        ? yaPaso(ultima.distancia_ruta_m, proyeccionPasajero.distanciaRutaM)
+        : null;
       const porRecorrer = proyeccionPasajero
-        ? proyeccionPasajero.distanciaRutaM - ultima.distancia_ruta_m
+        ? metrosPorRecorrer(ultima.distancia_ruta_m, proyeccionPasajero.distanciaRutaM)
         : null;
       const posicion = desdeGeoJson(ultima.ubicacion);
       visibles.push({
@@ -208,10 +223,15 @@ export class TiempoRealServicio {
         longitud: posicion.longitud,
         actualizado_hace_s: Math.round(edad),
         atenuado: edad > SENAL_ATENUADA_S,
+        // H-01 y D-18: un auto detenido junto al pasajero esta «llegando»
+        // (0 min), y uno que ya paso no dice «viene en camino».
         minutos_estimados:
-          porRecorrer !== null && porRecorrer >= 0
-            ? minutosEstimados(porRecorrer)
-            : null,
+          porRecorrer === null || paso
+            ? null
+            : porRecorrer <= LLEGANDO_M
+              ? 0
+              : minutosEstimados(porRecorrer),
+        viene_hacia_ti: paso === null ? null : !paso,
       });
     }
 

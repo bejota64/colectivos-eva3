@@ -1,0 +1,9 @@
+skinparam StateBackgroundColor #FFFFFF
+skinparam StateBorderColor #1F2023
+skinparam StateFontStyle bold
+skinparam StateAttributeFontStyle plain
+skinparam StateAttributeFontSize 12
+skinparam StateStartColor #1F2023
+skinparam StateEndColor #1F2023
+skinparam nodesep 45
+skinparam ranksep 55

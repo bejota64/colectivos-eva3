@@ -96,6 +96,8 @@ describe('TiempoRealServicio', () => {
       const r = await servicio.registrarPosicion(IDS.conductor1, PUNTO_2, AHORA);
       expect(r.distancia_ruta_m).toBe(483);
       expect(r.numero_tramo).toBe(0);
+      // Para activar «cambiar de sentido» en la app al llegar al terminal.
+      expect(r.metros_al_terminal).toBe(IDA_9001[IDA_9001.length - 1].distancia_acumulada_m - 483);
       expect(guardadas[0].ubicacion.coordinates).toEqual([PUNTO_2.longitud, PUNTO_2.latitud]);
     });
 

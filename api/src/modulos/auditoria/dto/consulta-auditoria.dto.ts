@@ -14,13 +14,13 @@ export class ConsultaAuditoriaDto {
 
   /** Desde el inicio de ese dia (hora de Chile). */
   @IsOptional()
-  @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'desde debe ser AAAA-MM-DD' })
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'La fecha de inicio debe tener el formato AAAA-MM-DD' })
   @IsISO8601({ strict: true })
   desde?: string;
 
   /** Hasta el final de ese dia (hora de Chile). */
   @IsOptional()
-  @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'hasta debe ser AAAA-MM-DD' })
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'La fecha de término debe tener el formato AAAA-MM-DD' })
   @IsISO8601({ strict: true })
   hasta?: string;
 

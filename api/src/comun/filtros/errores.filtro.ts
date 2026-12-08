@@ -10,10 +10,36 @@ import type { Request, Response } from 'express';
 import { AuditoriaServicio } from '../../modulos/auditoria/auditoria.servicio';
 import type { UsuarioSesion } from '../tipos';
 
-const MENSAJE_INTERNO = 'Ocurrio un error interno. Intenta de nuevo mas tarde';
+const MENSAJE_INTERNO = 'Ocurrió un error interno. Intenta de nuevo más tarde';
+export const MENSAJE_NO_DISPONIBLE =
+  'El servicio no está disponible en este momento. Intenta de nuevo en unos minutos';
+
+/** Codigos de PostgreSQL y de red que significan «la base no contesta», no «la consulta esta mala». */
+const CODIGOS_BASE_CAIDA = new Set([
+  'ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT', 'ENOTFOUND', 'EAI_AGAIN',
+  '57P01', '57P02', '57P03', '53300', '08000', '08001', '08003', '08006',
+]);
+const ERRORES_MONGO_CAIDO = new Set([
+  'MongoServerSelectionError', 'MongoNetworkError', 'MongoNetworkTimeoutError', 'MongoTopologyClosedError',
+]);
+
+/**
+ * Una base caida no es un error del programa: responde 503 para que la app
+ * diga «intenta en unos minutos» y el monitoreo lo distinga de un bug (500).
+ */
+export function esBaseNoDisponible(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null) return false;
+  const { code, name, message } = error as { code?: unknown; name?: unknown; message?: unknown };
+  if (typeof code === 'string' && CODIGOS_BASE_CAIDA.has(code)) return true;
+  if (typeof name === 'string' && ERRORES_MONGO_CAIDO.has(name)) return true;
+  return (
+    typeof message === 'string' &&
+    /Connection terminated|timeout exceeded when trying to connect|MongoDB aún no está conectado/.test(message)
+  );
+}
 
 const MENSAJES_DEL_LECTOR: Record<number, string> = {
-  413: 'La solicitud supera el tamano permitido',
+  413: 'La solicitud supera el tamaño permitido',
   415: 'Tipo de contenido no soportado',
 };
 
@@ -74,7 +100,16 @@ export class ErroresFiltro implements ExceptionFilter {
     if (estadoLector) {
       respuesta.status(estadoLector).json({
         statusCode: estadoLector,
-        message: MENSAJES_DEL_LECTOR[estadoLector] ?? 'Solicitud invalida',
+        message: MENSAJES_DEL_LECTOR[estadoLector] ?? 'Solicitud inválida',
+      });
+      return;
+    }
+
+    if (esBaseNoDisponible(error)) {
+      this.log.warn(`${peticion.method} ${peticion.path}: base no disponible (${(error as Error)?.message})`);
+      respuesta.status(HttpStatus.SERVICE_UNAVAILABLE).json({
+        statusCode: HttpStatus.SERVICE_UNAVAILABLE,
+        message: MENSAJE_NO_DISPONIBLE,
       });
       return;
     }

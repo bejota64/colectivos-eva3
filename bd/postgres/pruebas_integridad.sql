@@ -144,7 +144,26 @@ SELECT resultado FROM (VALUES
            'Origen', 'Destino')$s$, '22023')),
     (37, pg_temp.debe_rechazar('Administracion: trazado asignado a alguien que no es representante',
         $s$SELECT administrar_crear_trazado('00000000-0000-4000-8000-000000000001', '4998', 'Linea 4998',
-           'Puente Alto', '00000000-0000-4000-8000-000000000001', 359, 'Origen', 'Destino')$s$, '22023'))
+           'Puente Alto', '00000000-0000-4000-8000-000000000001', 359, 'Origen', 'Destino')$s$, '22023')),
+    -- Flujo nuevo (EVA 4): codigo de grupo, personas y bajada
+    (38, pg_temp.debe_rechazar('Flujo nuevo: codigo de grupo que no es 100, 200... 900',
+        $s$INSERT INTO abordajes (pasajero_id, jornada_id, sentido_id, distancia_al_vehiculo_m, codigo)
+           VALUES ('00000000-0000-4000-8000-000000000023', '00000000-0000-4000-8000-000000000302',
+                   '00000000-0000-4000-8000-000000000101', 40, 150)$s$, '23514')),
+    (39, pg_temp.debe_rechazar('Flujo nuevo: grupo de 5 personas',
+        $s$INSERT INTO abordajes (pasajero_id, jornada_id, sentido_id, distancia_al_vehiculo_m, codigo, personas)
+           VALUES ('00000000-0000-4000-8000-000000000023', '00000000-0000-4000-8000-000000000302',
+                   '00000000-0000-4000-8000-000000000101', 40, 100, 5)$s$, '23514')),
+    (40, pg_temp.debe_rechazar('Flujo nuevo: dos grupos a bordo del mismo auto con el mismo codigo',
+        $s$INSERT INTO abordajes (pasajero_id, jornada_id, sentido_id, distancia_al_vehiculo_m, codigo)
+           VALUES ('00000000-0000-4000-8000-000000000022', '00000000-0000-4000-8000-000000000302',
+                   '00000000-0000-4000-8000-000000000101', 40, 900),
+                  ('00000000-0000-4000-8000-000000000023', '00000000-0000-4000-8000-000000000302',
+                   '00000000-0000-4000-8000-000000000101', 40, 900)$s$, '23505')),
+    (41, pg_temp.debe_rechazar('Flujo nuevo: bajada anterior a la subida',
+        $s$INSERT INTO abordajes (pasajero_id, jornada_id, sentido_id, distancia_al_vehiculo_m, codigo, abordado_en, bajado_en)
+           VALUES ('00000000-0000-4000-8000-000000000023', '00000000-0000-4000-8000-000000000302',
+                   '00000000-0000-4000-8000-000000000101', 40, 800, now(), now() - interval '1 hour')$s$, '23514'))
 ) AS pruebas (numero, resultado)
 ORDER BY numero;
 

@@ -1,0 +1,137 @@
+@startuml 08-clases-cuentas-y-trazado
+!include estilo.iuml
+!include clases-estilo.iuml
+title Diagrama de clases 1 de 2: cuentas, trazado y flota
+
+enum Rol <<enumeración>> {
+  pasajero
+  conductor
+  representante
+  administrador
+}
+
+class Usuario {
+  - id: UUID
+  - nombreCompleto: Texto
+  - correoElectronico: Texto {único}
+  {field} - contrasenaHash: Texto (bcrypt, costo 12)
+  - rol: Rol
+  - telefono: Texto [0..1]
+  - activo: Booleano
+  - eliminadoEn: FechaHora [0..1]
+  + registrarse(datos): Usuario
+  + iniciarSesion(correo, contraseña): Sesión
+  + renovarSesion(cookie): Sesión
+  + cerrarSesion()
+  + actualizarPerfil(nombre, teléfono)
+  + eliminarCuenta(contraseña)
+}
+
+class Consentimiento {
+  - tipo: términos | privacidad | geolocalización
+  - versionPolitica: Texto
+  - aceptadoEn: FechaHora
+  - revocadoEn: FechaHora [0..1]
+  + revocar()
+}
+
+class TokenRefresco {
+  - id: UUID
+  - tokenHash: Texto {único, SHA-256}
+  - expiraEn: FechaHora
+  - revocadoEn: FechaHora [0..1]
+  + rotar(): TokenRefresco
+  + revocar()
+}
+
+class Conductor {
+  - habilitado: Booleano
+  + iniciarJornada(vehículo, sentido): Jornada
+}
+
+class Trazado {
+  - id: UUID
+  - codigo: Texto {único}
+  - nombre: Texto
+  - comuna: Texto
+  - activo: Booleano
+  + tarifaVigente(hora): Tarifa
+}
+
+class Sentido {
+  - id: UUID
+  - sentido: ida | vuelta
+  - origen: Texto
+  - destino: Texto
+  + recorrido(): PuntoRuta [2..*]
+}
+
+class PuntoRuta {
+  - orden: Entero
+  - latitud: Decimal
+  - longitud: Decimal
+  - distanciaAcumuladaM: Entero
+}
+
+class PuntoReferencia {
+  - nombre: Texto
+  - tipo: terminal | combinación | otro
+  - latitud: Decimal
+  - longitud: Decimal
+}
+
+class Tarifa {
+  - nombre: Texto
+  {field} - monto: Entero (500 a 10.000)
+  - horaInicio: Hora [0..1]
+  - horaFin: Hora [0..1]
+  - vigenteDesde: FechaHora
+  - vigenteHasta: FechaHora [0..1]
+  + cerrar()
+}
+
+class Vehiculo {
+  - id: UUID
+  - patente: Texto {único}
+  - marca: Texto
+  - modelo: Texto
+  - anio: Entero
+  {field} - capacidad: Entero (1 a 4)
+  - activo: Booleano
+}
+
+class LineaCatalogo <<catálogo MTT>> {
+  - id: Entero
+  - folio: Entero
+  - numeroLinea: Texto [0..1]
+  - empresa: Texto [0..1]
+  - origen: Texto
+  - destino: Texto
+  - flotaVigente: Entero [0..1]
+  + buscar(texto, comuna): LineaCatalogo [*]
+  + cercanas(punto, radio): LineaCatalogo [*]
+}
+
+class EventoAuditoria <<documento MongoDB>> {
+  - tipo: TipoEvento
+  - usuarioId: UUID [0..1]
+  - direccionIp: Texto
+  - detalle: Objeto
+  {field} - ocurridoEn: FechaHora (se borra a los 90 días)
+}
+
+Usuario ..> Rol
+Usuario "1" *-- "0..*" Consentimiento : acepta >
+Usuario "1" *-- "0..*" TokenRefresco : tiene >
+Usuario "1" -- "0..1" Conductor : es >
+Usuario "1" -- "0..*" Trazado : representa >
+Usuario "1" -- "0..*" Tarifa : crea >
+Trazado "1" *-- "1..2" Sentido
+Sentido "1" *-- "2..*" PuntoRuta
+Trazado "1" *-- "0..*" PuntoReferencia
+Trazado "1" -- "0..*" Tarifa
+Trazado "1" -- "0..*" Vehiculo : flota >
+Trazado "1" -- "0..*" Conductor : trabaja en <
+Trazado "0..*" -- "0..1" LineaCatalogo : creado desde >
+EventoAuditoria "0..*" ..> "0..1" Usuario : registra a >
+@enduml

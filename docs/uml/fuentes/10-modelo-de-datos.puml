@@ -1,0 +1,270 @@
+@startuml 10-modelo-de-datos
+!include estilo.iuml
+skinparam EntityBackgroundColor #FFFFFF
+skinparam EntityBorderColor #1F2023
+skinparam ClassHeaderBackgroundColor #F4F5F7
+skinparam ClassBackgroundColor #FFFFFF
+skinparam ClassAttributeFontSize 11
+skinparam linetype ortho
+skinparam nodesep 30
+skinparam ranksep 50
+hide circle
+hide empty members
+title Modelo de datos: PostgreSQL 16 (18 tablas, 24 claves foráneas) y MongoDB 7 (3 colecciones)
+
+package "Cuentas y acceso" {
+  entity usuarios {
+    <b>PK</b> id : uuid <size:10>NN</size>
+    --
+    nombre_completo : text <size:10>NN</size>
+    correo_electronico : text <size:10>NN</size> <size:10>UQ</size>
+    contrasena_hash : text <size:10>NN</size>
+    rol : text <size:10>NN</size>
+    telefono : text
+    activo : boolean <size:10>NN</size>
+    creado_en : timestamptz <size:10>NN</size>
+    actualizado_en : timestamptz <size:10>NN</size>
+    eliminado_en : timestamptz
+  }
+  entity consentimientos {
+    <b>PK</b> <i>FK</i> usuario_id : uuid <size:10>NN</size>
+    <b>PK</b> tipo : text <size:10>NN</size>
+    <b>PK</b> version_politica : text <size:10>NN</size>
+    --
+    aceptado_en : timestamptz <size:10>NN</size>
+    revocado_en : timestamptz
+  }
+  entity tokens_refresco {
+    <b>PK</b> id : uuid <size:10>NN</size>
+    --
+    <i>FK</i> usuario_id : uuid <size:10>NN</size>
+    token_hash : text <size:10>NN</size> <size:10>UQ</size>
+    expira_en : timestamptz <size:10>NN</size>
+    revocado_en : timestamptz
+    creado_en : timestamptz <size:10>NN</size>
+  }
+}
+package "Trazado, tarifas y flota" {
+  entity trazados {
+    <b>PK</b> id : uuid <size:10>NN</size>
+    --
+    codigo : text <size:10>NN</size> <size:10>UQ</size>
+    nombre : text <size:10>NN</size>
+    comuna : text <size:10>NN</size>
+    <i>FK</i> representante_id : uuid <size:10>NN</size>
+    activo : boolean <size:10>NN</size>
+    creado_en : timestamptz <size:10>NN</size>
+    actualizado_en : timestamptz <size:10>NN</size>
+    <i>FK</i> linea_catalogo_id : integer
+  }
+  entity sentidos {
+    <b>PK</b> id : uuid <size:10>NN</size>
+    --
+    <i>FK</i> trazado_id : uuid <size:10>NN</size>
+    sentido : text <size:10>NN</size>
+    origen : text <size:10>NN</size>
+    destino : text <size:10>NN</size>
+  }
+  entity puntos_ruta {
+    <b>PK</b> <i>FK</i> sentido_id : uuid <size:10>NN</size>
+    <b>PK</b> orden : integer <size:10>NN</size>
+    --
+    latitud : numeric <size:10>NN</size>
+    longitud : numeric <size:10>NN</size>
+    distancia_acumulada_m : integer <size:10>NN</size>
+  }
+  entity puntos_referencia {
+    <b>PK</b> id : uuid <size:10>NN</size>
+    --
+    <i>FK</i> trazado_id : uuid <size:10>NN</size>
+    nombre : text <size:10>NN</size>
+    tipo : text <size:10>NN</size>
+    latitud : numeric <size:10>NN</size>
+    longitud : numeric <size:10>NN</size>
+  }
+  entity tarifas {
+    <b>PK</b> id : uuid <size:10>NN</size>
+    --
+    <i>FK</i> trazado_id : uuid <size:10>NN</size>
+    nombre : text <size:10>NN</size>
+    monto : integer <size:10>NN</size>
+    hora_inicio : time
+    hora_fin : time
+    vigente_desde : timestamptz <size:10>NN</size>
+    vigente_hasta : timestamptz
+    <i>FK</i> creada_por : uuid <size:10>NN</size>
+    creado_en : timestamptz <size:10>NN</size>
+  }
+  entity conductores {
+    <b>PK</b> <i>FK</i> usuario_id : uuid <size:10>NN</size>
+    --
+    <i>FK</i> trazado_id : uuid <size:10>NN</size>
+    habilitado : boolean <size:10>NN</size>
+    creado_en : timestamptz <size:10>NN</size>
+  }
+  entity vehiculos {
+    <b>PK</b> id : uuid <size:10>NN</size>
+    --
+    <i>FK</i> trazado_id : uuid <size:10>NN</size>
+    patente : text <size:10>NN</size> <size:10>UQ</size>
+    marca : text <size:10>NN</size>
+    modelo : text <size:10>NN</size>
+    anio : smallint <size:10>NN</size>
+    capacidad : smallint <size:10>NN</size>
+    activo : boolean <size:10>NN</size>
+    creado_en : timestamptz <size:10>NN</size>
+    actualizado_en : timestamptz <size:10>NN</size>
+  }
+}
+package "Operación" {
+  entity jornadas {
+    <b>PK</b> id : uuid <size:10>NN</size>
+    --
+    <i>FK</i> conductor_id : uuid <size:10>NN</size>
+    <i>FK</i> vehiculo_id : uuid <size:10>NN</size>
+    <i>FK</i> sentido_actual_id : uuid
+    asientos_disponibles : smallint <size:10>NN</size>
+    iniciada_en : timestamptz <size:10>NN</size>
+    finalizada_en : timestamptz
+  }
+  entity abordajes {
+    <b>PK</b> id : uuid <size:10>NN</size>
+    --
+    <i>FK</i> pasajero_id : uuid <size:10>NN</size>
+    <i>FK</i> jornada_id : uuid <size:10>NN</size>
+    <i>FK</i> sentido_id : uuid <size:10>NN</size>
+    distancia_al_vehiculo_m : integer <size:10>NN</size>
+    abordado_en : timestamptz <size:10>NN</size>
+    codigo : smallint
+    personas : smallint <size:10>NN</size>
+    bajado_en : timestamptz
+  }
+  entity calificaciones {
+    <b>PK</b> <i>FK</i> abordaje_id : uuid <size:10>NN</size>
+    --
+    estrellas : smallint <size:10>NN</size>
+    creada_en : timestamptz <size:10>NN</size>
+  }
+  entity reportes {
+    <b>PK</b> id : uuid <size:10>NN</size>
+    --
+    <i>FK</i> abordaje_id : uuid <size:10>NN</size> <size:10>UQ</size>
+    tipo : text <size:10>NN</size>
+    categoria : text <size:10>NN</size>
+    descripcion : text <size:10>NN</size>
+    estado : text <size:10>NN</size>
+    respuesta : text
+    <i>FK</i> gestionado_por : uuid
+    creado_en : timestamptz <size:10>NN</size>
+    cerrado_en : timestamptz
+  }
+  entity demanda_por_tramo {
+    <b>PK</b> <i>FK</i> sentido_id : uuid <size:10>NN</size>
+    <b>PK</b> numero_tramo : integer <size:10>NN</size>
+    <b>PK</b> fecha : date <size:10>NN</size>
+    <b>PK</b> hora : smallint <size:10>NN</size>
+    --
+    avisos : integer <size:10>NN</size>
+    personas : integer <size:10>NN</size>
+  }
+}
+package "Catálogo MTT (solo lectura)" {
+  entity catalogo_lineas {
+    <b>PK</b> id : integer <size:10>NN</size>
+    --
+    folio : integer <size:10>NN</size>
+    numero_linea : text
+    empresa : text
+    tipo_servicio : text <size:10>NN</size>
+    nombre_recorrido : text <size:10>NN</size>
+    tipo_trazado : text <size:10>NN</size>
+    flota_vigente : integer
+    origen : text <size:10>NN</size>
+    comuna_origen : text <size:10>NN</size>
+    lugar_origen : text
+    destino : text <size:10>NN</size>
+    comuna_destino : text <size:10>NN</size>
+    lugar_destino : text
+    busqueda : text
+  }
+  entity catalogo_calles {
+    <b>PK</b> <i>FK</i> linea_id : integer <size:10>NN</size>
+    <b>PK</b> sentido : text <size:10>NN</size>
+    <b>PK</b> orden : integer <size:10>NN</size>
+    --
+    calle : text <size:10>NN</size>
+    comuna : text <size:10>NN</size>
+    busqueda : text
+  }
+  entity catalogo_puntos {
+    <b>PK</b> <i>FK</i> linea_id : integer <size:10>NN</size>
+    <b>PK</b> sentido : text <size:10>NN</size>
+    <b>PK</b> orden : integer <size:10>NN</size>
+    --
+    latitud : numeric <size:10>NN</size>
+    longitud : numeric <size:10>NN</size>
+    distancia_acumulada_m : integer <size:10>NN</size>
+  }
+}
+usuarios ||--o{ consentimientos
+usuarios ||--o{ tokens_refresco
+catalogo_lineas |o--o{ trazados
+usuarios ||--o{ trazados
+trazados ||--o{ sentidos
+sentidos ||--o{ puntos_ruta
+trazados ||--o{ puntos_referencia
+usuarios ||--o{ tarifas
+trazados ||--o{ tarifas
+trazados ||--o{ conductores
+usuarios ||--o| conductores
+trazados ||--o{ vehiculos
+conductores ||--o{ jornadas
+sentidos |o--o{ jornadas
+vehiculos ||--o{ jornadas
+jornadas ||--o{ abordajes
+usuarios ||--o{ abordajes
+sentidos ||--o{ abordajes
+abordajes ||--o| calificaciones
+abordajes ||--o| reportes
+usuarios |o--o{ reportes
+sentidos ||--o{ demanda_por_tramo
+catalogo_lineas ||--o{ catalogo_calles
+catalogo_lineas ||--o{ catalogo_puntos
+
+package "MongoDB (colecciones con validador $jsonSchema)" {
+  entity "avisos_espera" as av <<colección>> {
+    solicitud_id : uuid
+    pasajero_id : uuid <size:10>UQ</size>
+    sentido_id : uuid
+    jornada_id : uuid | null
+    estado : pendiente…cancelado
+    personas : 1 a 4
+    codigo : 100 a 900 | null
+    ubicacion : GeoJSON (2dsphere)
+    responder_antes, expira_en : date (TTL)
+  }
+  entity "ubicaciones_vehiculos" as ub <<colección>> {
+    jornada_id, vehiculo_id, sentido_id : uuid
+    ubicacion : GeoJSON (2dsphere)
+    velocidad_kmh, asientos_disponibles
+    registrada_en : date (TTL 24 h)
+  }
+  entity "registro_eventos" as re <<colección>> {
+    tipo : 10 tipos de evento
+    usuario_id : uuid | null
+    direccion_ip, detalle
+    ocurrido_en : date (TTL 90 días)
+  }
+}
+av ..> usuarios : pasajero_id
+av ..> jornadas : jornada_id
+ub ..> jornadas : jornada_id
+re ..> usuarios : usuario_id
+
+legend right
+  <b>PK</b> clave primaria   <i>FK</i> clave foránea   NN no nulo   UQ único
+  Índices únicos parciales: una jornada abierta por conductor y por auto;
+  un código por auto entre los grupos a bordo (abordajes).
+  Las líneas punteadas desde MongoDB son referencias por id, sin clave foránea.
+endlegend
+@enduml

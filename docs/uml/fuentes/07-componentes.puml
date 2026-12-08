@@ -1,0 +1,98 @@
+@startuml 07-componentes
+!include estilo.iuml
+skinparam ComponentStyle uml2
+skinparam ComponentBorderColor #1F2023
+skinparam ComponentBackgroundColor #FFFFFF
+skinparam InterfaceBorderColor #1F2023
+skinparam InterfaceBackgroundColor #FFFFFF
+skinparam DatabaseBackgroundColor #FFFFFF
+skinparam DatabaseBorderColor #1F2023
+skinparam nodesep 30
+skinparam ranksep 45
+title Diagrama de componentes (vista de desarrollo)
+
+package "web/ (React 19 + Vite, tres PWA)" {
+  [App del pasajero] as WP
+  [App del conductor] as WC
+  [Panel del representante\ny del administrador] as WPA
+  [comun: cliente HTTP con JWT,\nsesión entre pestañas, mapa Leaflet] as WCOM
+}
+
+() "REST /api (JSON)" as REST
+
+package "api/ (NestJS 12, Node 24)" {
+  [Guards globales:\nlímite por IP, sesión (JWT + base)\ny roles con denegación por defecto] as G
+  package "Cuentas y seguridad" {
+    [Autenticación] as MAUT
+    [Usuarios] as MUSU
+    [Administración] as MADM
+    [Auditoría] as MAUD
+  }
+  package "Operación del viaje" {
+    [Jornadas] as MJOR
+    [Tiempo real] as MTR
+    [Abordajes\n(avisos y solicitudes)] as MABO
+    [Flota] as MFLO
+  }
+  package "Gestión del trazado" {
+    [Trazados] as MTRA
+    [Tarifas] as MTAR
+    [Valoraciones] as MVAL
+    [Estadísticas] as MEST
+  }
+  package "Catálogo MTT" {
+    [Catálogo] as MCAT
+    [Cómo llegar] as MCL
+  }
+  package "Infraestructura común" {
+    [Filtro de errores\n(503 si cae una base)] as F
+    [BaseDatos (pool pg,\ntransacciones)] as BD
+    [Mongo (cliente oficial)] as MDB
+  }
+}
+
+database "PostgreSQL 16" as PG
+database "MongoDB 7" as MG
+[OpenStreetMap\nNominatim] <<sistema externo>> as OSM
+
+WP --> WCOM
+WC --> WCOM
+WPA --> WCOM
+WCOM --> REST
+REST - G
+
+MABO --> MJOR
+MABO --> MTRA
+MABO --> MUSU
+MADM --> MAUT
+MAUT --> MUSU
+MEST --> MTRA
+MFLO --> MTRA
+MFLO --> MAUT
+MJOR --> MFLO
+MJOR --> MTRA
+MJOR --> MUSU
+MTR --> MJOR
+MTR --> MTRA
+MTR --> MFLO
+MTAR --> MTRA
+MVAL --> MTRA
+MCL ..> MCAT : usa sus funciones\nde búsqueda
+MCL ..> OSM : HTTPS
+
+BD --> PG
+MDB --> MG
+
+G -[hidden]down- MABO
+MTRA -[hidden]down- BD
+MUSU -[hidden]down- MDB
+MCAT -[hidden]down- F
+
+note right of MDB
+  Todos los módulos usan BaseDatos.
+  Mongo lo usan Abordajes, Jornadas,
+  Autenticación, Auditoría y Salud.
+  Auditoría es global: la llaman
+  ocho módulos.
+end note
+@enduml

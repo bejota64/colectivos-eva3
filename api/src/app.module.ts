@@ -13,6 +13,7 @@ import { AdministracionModulo } from './modulos/administracion/administracion.mo
 import { AuditoriaModulo } from './modulos/auditoria/auditoria.modulo';
 import { AutenticacionModulo } from './modulos/autenticacion/autenticacion.modulo';
 import { CatalogoModulo } from './modulos/catalogo/catalogo.modulo';
+import { ComoLlegarModulo } from './modulos/como-llegar/como-llegar.modulo';
 import { EstadisticasModulo } from './modulos/estadisticas/estadisticas.modulo';
 import { FlotaModulo } from './modulos/flota/flota.modulo';
 import { JornadasModulo } from './modulos/jornadas/jornadas.modulo';
@@ -46,6 +47,7 @@ import { ValoracionesModulo } from './modulos/valoraciones/valoraciones.modulo';
     UsuariosModulo,
     AutenticacionModulo,
     CatalogoModulo,
+    ComoLlegarModulo,
     // Capa 2, datos maestros
     TrazadosModulo,
     FlotaModulo,

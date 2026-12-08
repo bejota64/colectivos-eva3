@@ -23,24 +23,41 @@
 	redir /panel /panel/ 308
 
 	# Cada app resuelve sus propias rutas en el navegador: una ruta que no es
-	# un archivo vuelve al index.html de esa app.
+	# un archivo vuelve al index.html de esa app. Pero si se pide un archivo
+	# (algo con extension, como /favicon.ico, /.env o /assets/x.js) y no
+	# existe, responde 404 en vez de entregar la pagina con 200 (D-27).
+	# «route» hace que el 404 se revise antes de try_files.
+	@archivo_faltante {
+		path_regexp \.[A-Za-z0-9]+$
+		not file
+	}
+
 	handle /conductor/* {
 		root * /srv/web
-		try_files {path} /conductor/index.html
-		file_server
+		route {
+			respond @archivo_faltante 404
+			try_files {path} /conductor/index.html
+			file_server
+		}
 	}
 
 	handle /panel/* {
 		root * /srv/web
 		header X-Robots-Tag "noindex, nofollow"
-		try_files {path} /panel/index.html
-		file_server
+		route {
+			respond @archivo_faltante 404
+			try_files {path} /panel/index.html
+			file_server
+		}
 	}
 
 	handle {
 		root * /srv/web
-		try_files {path} /index.html
-		file_server
+		route {
+			respond @archivo_faltante 404
+			try_files {path} /index.html
+			file_server
+		}
 	}
 
 	# Los archivos de /assets llevan un resumen de su contenido en el nombre:

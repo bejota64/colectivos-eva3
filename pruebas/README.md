@@ -171,8 +171,8 @@ cualquiera, siguiendo el OWASP API Security Top 10 (2023): ver o cambiar
 datos de otro trazado o de otro pasajero, usar funciones de otro rol, tokens
 falsos o vencidos, reusar la sesión después de cerrarla, adivinar contraseñas,
 colar campos («rol: administrador»), inyección SQL, NoSQL y de fórmulas en el
-CSV, cuerpos gigantes, posiciones GPS falsas o «teletransportadas», abordajes
-desde lejos, rutas ocultas, cookies, CORS, CSP, salir de la carpeta web y
+CSV, cuerpos gigantes, posiciones GPS falsas o «teletransportadas», un
+pasajero que intenta registrar su propia subida, rutas ocultas, cookies, CORS, CSP, salir de la carpeta web y
 saltarse el límite por IP inventando la cabecera `X-Forwarded-For`.
 
 **Crea datos de prueba** (cuentas, un trazado, viajes y quejas) y bloquea por

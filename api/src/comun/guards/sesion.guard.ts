@@ -41,7 +41,7 @@ export class SesionGuard implements CanActivate {
       .getRequest<Request & { usuario?: UsuarioSesion }>();
     const token = this.extraerToken(peticion);
     if (!token) {
-      throw new UnauthorizedException('Sesion requerida');
+      throw new UnauthorizedException('Sesión requerida');
     }
 
     let idUsuario: string;
@@ -49,12 +49,12 @@ export class SesionGuard implements CanActivate {
       const contenido = await this.jwt.verifyAsync<{ sub: string }>(token);
       idUsuario = contenido.sub;
     } catch {
-      throw new UnauthorizedException('Sesion invalida o vencida');
+      throw new UnauthorizedException('Sesión inválida o vencida');
     }
 
     const usuario = await this.usuarios.buscarPorId(idUsuario);
     if (!usuario || !usuario.activo) {
-      throw new UnauthorizedException('Sesion invalida o vencida');
+      throw new UnauthorizedException('Sesión inválida o vencida');
     }
 
     peticion.usuario = { id: usuario.id, rol: usuario.rol };

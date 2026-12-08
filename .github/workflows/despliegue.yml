@@ -54,6 +54,10 @@ jobs:
           curl -fsSk https://localhost/panel/reportes | grep -q '<title>Colectivos Panel</title>'
           # El panel queda fuera de los buscadores.
           curl -fsSkI https://localhost/panel/ | grep -qi '^x-robots-tag: noindex'
+          curl -fsSk https://localhost/robots.txt | grep -q '^Disallow: /panel/'
+          # Un archivo que no existe responde 404, no la pagina de la app (D-27).
+          test "$(curl -sk -o /dev/null -w '%{http_code}' https://localhost/.env)" = "404"
+          test "$(curl -sk -o /dev/null -w '%{http_code}' https://localhost/panel/no-existe.js)" = "404"
           # Politica de seguridad de contenido y permisos del navegador.
           curl -fsSkI https://localhost/ | tee cabeceras.txt
           grep -qi "^content-security-policy: default-src 'self'; script-src 'self';" cabeceras.txt

@@ -1,0 +1,57 @@
+@startuml 13-secuencia-como-llegar
+!include estilo.iuml
+!include secuencia-estilo.iuml
+title Diagrama de secuencia: «¿Cómo llego?» (CU-18 y CU-23)
+
+actor "Pasajero" as P
+participant "App del\npasajero" as AP
+box "API NestJS" #FAFAFB
+  participant "Cómo llegar\n(controlador)" as CC
+  participant "Cómo llegar\n(servicio)" as CS
+  participant "Geocodificador" as GE
+end box
+participant "OpenStreetMap\nNominatim" as OSM
+database "PostgreSQL\ncatalogo_lineas,\ncatalogo_puntos" as PG
+
+P -> AP : escribe el destino y toca «Buscar»
+AP -> CC : GET /api/como-llegar/lugares?texto=…
+note right of CC : sesión obligatoria; 20 búsquedas por minuto;\ntexto de 3 a 80 caracteres validado
+CC -> CS : lugares(texto)
+par
+  CS -> GE : buscar(texto)
+  alt ya se buscó en las últimas 24 h
+    GE --> CS : lugares guardados (caché)
+  else búsqueda nueva
+    GE -> GE : espera su turno (1 petición por segundo)
+    GE -> OSM : HTTPS /search (solo el texto, Chile, Gran Santiago)
+    alt responde antes de 4 s
+      OSM --> GE : resultados
+      GE --> CS : lugares dentro de Chile
+    else no responde
+      GE --> CS : ninguno (la búsqueda sigue)
+    end
+  end
+else
+  CS -> PG : terminales del catálogo que calzan con el texto
+  PG --> CS : terminales
+end
+CS --> AP : hasta 8 lugares + atribución de OpenStreetMap
+P -> AP : elige el lugar (o lo marca en el mapa)
+AP -> AP : origen = su ubicación (con permiso, CU-07)\no un lugar buscado
+
+AP -> CC : GET /api/como-llegar/opciones?desde_…&hasta_…
+note right of CC : coordenadas dentro de Chile;\n30 consultas por minuto
+CC -> CS : opciones(origen, destino)
+alt a menos de 400 m
+  CS --> AP : sin colectivo: «mejor camina» + enlace a pie
+else más de 60 km
+  CS --> AP : 400 destino demasiado lejos
+else entre 400 m y 60 km
+  CS -> PG : por cada línea y sentido, el punto más cercano\nal origen y al destino (≤ 800 m), con la bajada\ndespués de la subida (una consulta, DISTINCT ON)
+  PG --> CS : candidatas
+  CS -> CS : ordena por minutos (a pie 75 m/min,\ncolectivo 25 km/h) y junta las que paran\na menos de 150 m: hasta 5 opciones
+  CS -> PG : tramo del recorrido de cada opción\ny si la línea ya usa la app
+  CS --> AP : opciones con líneas, subida, bajada,\nminutos y tramo para el mapa
+end
+AP -> P : opciones y paso a paso, con enlace\na Google Maps para ver las calles
+@enduml

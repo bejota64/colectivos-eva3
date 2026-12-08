@@ -26,13 +26,28 @@ export function patron(palabra: string): string {
   return `%${palabra.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
 }
 
-/** Hasta 4 palabras de 2 letras o mas: «av concha y toro» -> ["av", "concha", "toro"]. */
+/**
+ * Palabras que la gente escribe pero el registro casi nunca trae junto al
+ * nombre: «Hospital Sotero» no encontraba nada porque la calle se llama
+ * «Doctor Sotero del Rio» (hallazgo H-02).
+ */
+const GENERICAS = new Set([
+  'av', 'avda', 'avenida', 'calle', 'pasaje', 'psje', 'hospital', 'doctor', 'dr', 'metro', 'estacion',
+  'de', 'del', 'el', 'la', 'las', 'los',
+]);
+
+/**
+ * Hasta 4 palabras de 2 letras o mas, sin las genericas si queda alguna
+ * otra: «Av. Concha y Toro» -> ["concha", "toro"]; «Hospital» -> ["hospital"].
+ */
 export function palabras(buscar: string | undefined): string[] {
   if (!buscar) return [];
-  return normalizar(buscar)
+  const todas = normalizar(buscar)
     .split(' ')
-    .filter((p) => p.length >= 2)
-    .slice(0, 4);
+    .map((p) => p.replace(/^[.,;:]+|[.,;:]+$/g, ''))
+    .filter((p) => p.length >= 2);
+  const utiles = todas.filter((p) => !GENERICAS.has(p));
+  return (utiles.length > 0 ? utiles : todas).slice(0, 4);
 }
 
 /**
@@ -219,7 +234,7 @@ export class CatalogoServicio {
 
   async detalle(id: number) {
     const fila = await this.catalogo.buscarPorId(id);
-    if (!fila) throw new NotFoundException('Linea no encontrada');
+    if (!fila) throw new NotFoundException('Línea no encontrada');
     const [calles, puntos] = await Promise.all([this.catalogo.calles(id), this.catalogo.puntos(id)]);
     return {
       ...resumir(fila),

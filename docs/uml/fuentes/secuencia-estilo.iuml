@@ -1,0 +1,17 @@
+skinparam SequenceParticipantBorderColor #1F2023
+skinparam SequenceParticipantBackgroundColor #FFFFFF
+skinparam SequenceParticipantFontStyle bold
+skinparam SequenceLifeLineBorderColor #8A8F98
+skinparam SequenceLifeLineBackgroundColor #F4F5F7
+skinparam SequenceGroupBorderColor #8A8F98
+skinparam SequenceGroupBackgroundColor #FFF3CC
+skinparam SequenceGroupHeaderFontStyle bold
+skinparam SequenceDividerBackgroundColor #F4F5F7
+skinparam SequenceDividerBorderColor #8A8F98
+skinparam SequenceBoxBorderColor #8A8F98
+skinparam DatabaseBackgroundColor #FFFFFF
+skinparam DatabaseBorderColor #1F2023
+skinparam ActorBackgroundColor #FFFFFF
+skinparam MaxMessageSize 260
+skinparam ResponseMessageBelowArrow true
+autonumber "<b>0."

@@ -1,0 +1,50 @@
+@startuml 02-casos-de-uso-pasajero
+!include estilo.iuml
+left to right direction
+title Casos de uso del pasajero
+
+actor "Pasajero" as P
+
+rectangle "Sistema Integral para Colectivos" {
+  usecase "CU-03 Ver colectivos en el mapa\n(posición, asientos, minutos y tarifa)" as CU03
+  usecase "CU-17 Buscar qué colectivo\nme sirve (catálogo MTT)" as CU17
+  usecase CU18 #FFF3CC as "CU-18 Consultar cómo llegar
+  --
+  <size:11>puntos de extensión:</size>
+  <size:11>parte desde su ubicación</size>
+  <size:11>no encuentra el lugar</size>"
+  usecase CU04 #FFF3CC as "CU-04 Pedir un colectivo
+  --
+  <size:11>puntos de extensión:</size>
+  <size:11>primer uso de la ubicación</size>
+  <size:11>se arrepiente</size>"
+  usecase "CU-06 Calificar o\nreportar el viaje" as CU06
+
+  usecase "CU-23 Buscar un lugar" as CU23 #FFF3CC
+  usecase "CU-24 Elegir el punto\nen el mapa" as CU24 #FFF3CC
+  usecase "CU-07 Autorizar el uso\nde la ubicación" as CU07
+  usecase "CU-20 Cancelar\nla solicitud" as CU20 #FFF3CC
+}
+
+actor "OpenStreetMap\n(Nominatim)" as OSM <<sistema externo>>
+
+P -- CU03
+P -- CU17
+P -- CU18
+P -- CU04
+P -- CU06
+
+CU18 ..> CU23 : <<include>>
+CU18 <.. CU24 : <<extend>>\n[no encuentra el lugar]
+CU18 <.. CU07 : <<extend>>\n[parte desde su ubicación]
+CU04 <.. CU07 : <<extend>>\n[primer uso]
+CU04 <.. CU20 : <<extend>>\n[se arrepiente]
+CU23 -- OSM
+
+legend right
+  |<#FFF3CC>     | Nuevo o cambiado en la EVA 4 |
+  |<#FFFFFF>     | Desde la EVA 3 |
+  CU-07 también se ejecuta desde CU-03 y CU-17 («Cerca de mí»).
+  CU-01 (sesión) y CU-15 (perfil) están en el diagrama de cuentas.
+endlegend
+@enduml
