@@ -77,8 +77,11 @@
 		# terceros. La unica excepcion son las teselas del mapa de OpenStreetMap.
 		# Debe coincidir con web/politica-contenido.ts (lo revisa web/test/csp.test.ts).
 		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: https://tile.openstreetmap.org; font-src 'self'; connect-src 'self'; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
-		# La ubicacion solo la puede pedir este sitio; camara y microfono, nadie.
-		Permissions-Policy "geolocation=(self), camera=(), microphone=(), payment=(), usb=()"
+		# La ubicacion y el microfono solo los puede pedir este sitio (el microfono,
+		# para decir un lugar en «¿Cómo llego?», Parte 20); la camara, nadie.
+		Permissions-Policy "geolocation=(self), microphone=(self), camera=(), payment=(), usb=()"
+		# Los archivos del sitio solo los puede cargar el propio sitio (aviso 90004 de ZAP).
+		Cross-Origin-Resource-Policy "same-origin"
 		-Server
 	}
 }

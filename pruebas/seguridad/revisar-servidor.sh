@@ -64,7 +64,12 @@ comprobar S-06 "CSP sin scripts en linea ni de terceros" csp_estricta
 comprobar S-07 "X-Content-Type-Options: nosniff" iguales "$(encabezado 'x-content-type-options')" nosniff
 comprobar S-08 "X-Frame-Options: DENY (no se puede incrustar en otro sitio)" iguales "$(encabezado 'x-frame-options')" DENY
 comprobar S-09 "Referrer-Policy presente ($(encabezado 'referrer-policy'))" test -n "$(encabezado 'referrer-policy')"
-comprobar S-10 "Permissions-Policy: sin camara ni microfono" contiene "$(encabezado 'permissions-policy')" "camera=()"
+politica_permisos=$(encabezado 'permissions-policy')
+permisos_ok() {
+  # Camara: nadie. Microfono (dictado, Parte 20) y ubicacion: solo el propio sitio, nunca otros.
+  contiene "$politica_permisos" "camera=()" && no_contiene "$politica_permisos" "microphone=*" && no_contiene "$politica_permisos" "geolocation=*"
+}
+comprobar S-10 "Permissions-Policy: sin camara; microfono y ubicacion solo del sitio" permisos_ok
 comprobar S-11 "No revela el software del servidor (Server / X-Powered-By)" vacio "$(encabezado 'server')$(encabezado 'x-powered-by')"
 robots=$(curl -sS -D - -o /dev/null "$BASE/panel/" | tr -d '\r' | grep -i '^x-robots-tag:')
 comprobar S-12 "El panel no aparece en buscadores (X-Robots-Tag: noindex)" contiene "$robots" noindex

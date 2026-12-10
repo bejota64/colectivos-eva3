@@ -25,7 +25,7 @@ Además, en todas las peticiones se comprueba que:
 
 1. **Importar:** Import → arrastra los tres archivos de esta carpeta: la colección y los entornos `local` y `azure`.
 2. **Elegir entorno:** arriba a la derecha, «Colectivos - Azure».
-3. **Escribir la clave:** en el entorno, escribe la clave de las cuentas de prueba en `clave_demo`, en la columna **Current value**. No la pongas en *Initial value*: esa columna se exporta y se sincroniza.
+3. **Escribir la clave:** en el entorno, escribe la clave de las cuentas de prueba en `clave_demo`, en la columna **Current value**. No la pongas en *Initial value*: esa columna se exporta y se sincroniza. La clave puede tener cualquier carácter, también comillas o barras: un script de la colección la escapa antes de ponerla en el cuerpo (variable `clave_demo_json`, Parte 20).
 4. **Correr:**
    - una petición: ábrela y toca **Send**;
    - toda la colección: clic derecho en la colección → **Run** → **Run Colectivos**.

@@ -29,7 +29,9 @@ const DURACION_SESION_MS: Record<Rol, number> = {
   administrador: 12 * HORA_MS,
 };
 
-const VERSION_POLITICA = '1.0';
+// Versión de los términos de uso y la política de privacidad que se acepta al registrarse.
+// 1.1 (Parte 20): flujo nuevo, dictado, lugares guardados en el teléfono y menores de 14 años.
+const VERSION_POLITICA = '1.1';
 /** Un solo mensaje para correo inexistente y contrasena incorrecta: no revela que correos tienen cuenta. */
 const MENSAJE_CREDENCIALES = 'Correo o contraseña incorrectos';
 const MENSAJE_SESION = 'Sesión inválida o vencida';

@@ -104,6 +104,22 @@ export class ComoLlegarRepositorio {
    * punto real: el primer punto de la ida es el origen y el ultimo, el destino.
    * Sirve aunque el buscador de OpenStreetMap no responda.
    */
+  /**
+   * Textos para el vocabulario del corrector (Parte 20): las calles por donde
+   * pasan los recorridos, las comunas y los terminales del catalogo del MTT.
+   * Son unas decenas de miles de filas cortas; se leen una vez y se guardan.
+   */
+  async textosVocabulario(): Promise<string[]> {
+    const filas = await this.baseDatos.consultar<{ texto: string }>(
+      `SELECT DISTINCT calle || ' ' || comuna AS texto FROM catalogo_calles
+       UNION
+       SELECT DISTINCT coalesce(lugar_origen, '') || ' ' || origen || ' ' || comuna_origen FROM catalogo_lineas
+       UNION
+       SELECT DISTINCT coalesce(lugar_destino, '') || ' ' || destino || ' ' || comuna_destino FROM catalogo_lineas`,
+    );
+    return filas.map((f) => f.texto);
+  }
+
   terminales(patrones: string[]): Promise<{ nombre: string; comuna: string; latitud: number; longitud: number }[]> {
     if (patrones.length === 0) return Promise.resolve([]);
     const condicion = (columna: string) =>

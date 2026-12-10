@@ -6,6 +6,17 @@
   },
   "event": [
     {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "// La clave va al cuerpo ya escapada como texto JSON: una clave con comillas o barras ya no rompe la petición (Parte 20).",
+          "const clave = pm.variables.get('clave_demo');",
+          "pm.variables.set('clave_demo_json', JSON.stringify(clave === undefined || clave === null ? '' : String(clave)));"
+        ]
+      }
+    },
+    {
       "listen": "test",
       "script": {
         "type": "text/javascript",
@@ -132,7 +143,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"correo_electronico\": \"{{correo_pasajero}}\",\n  \"contrasena\": \"{{clave_demo}}\"\n}",
+              "raw": "{\n  \"correo_electronico\": \"{{correo_pasajero}}\",\n  \"contrasena\": {{clave_demo_json}}\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -206,7 +217,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"correo_electronico\": \"{{correo_conductor}}\",\n  \"contrasena\": \"{{clave_demo}}\"\n}",
+              "raw": "{\n  \"correo_electronico\": \"{{correo_conductor}}\",\n  \"contrasena\": {{clave_demo_json}}\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -245,7 +256,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"correo_electronico\": \"{{correo_representante}}\",\n  \"contrasena\": \"{{clave_demo}}\"\n}",
+              "raw": "{\n  \"correo_electronico\": \"{{correo_representante}}\",\n  \"contrasena\": {{clave_demo_json}}\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -284,7 +295,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"correo_electronico\": \"{{correo_administrador}}\",\n  \"contrasena\": \"{{clave_demo}}\"\n}",
+              "raw": "{\n  \"correo_electronico\": \"{{correo_administrador}}\",\n  \"contrasena\": {{clave_demo_json}}\n}",
               "options": {
                 "raw": {
                   "language": "json"

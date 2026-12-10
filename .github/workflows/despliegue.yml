@@ -63,6 +63,8 @@ jobs:
           grep -qi "^content-security-policy: default-src 'self'; script-src 'self';" cabeceras.txt
           grep -qi '^permissions-policy: geolocation=(self)' cabeceras.txt
           grep -qi '^x-frame-options: deny' cabeceras.txt
+          # Parte 20: los archivos del sitio solo los carga el propio sitio (aviso 90004 de ZAP).
+          grep -qi '^cross-origin-resource-policy: same-origin' cabeceras.txt
           # Que la web sea publica no abre la API: sin sesion responde 401.
           test "$(curl -sk -o /dev/null -w '%{http_code}' https://localhost/api/usuarios/yo)" = "401"
 
