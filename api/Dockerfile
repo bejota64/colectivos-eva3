@@ -3,14 +3,14 @@
 # solo el codigo compilado y las dependencias de produccion. Asi la imagen
 # final no trae compilador, pruebas ni herramientas de desarrollo.
 
-FROM node:24-slim AS construccion
+FROM node:26-slim AS construccion
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY . .
 RUN npm run build && npm prune --omit=dev
 
-FROM node:24-slim
+FROM node:26-slim
 ENV NODE_ENV=production
 WORKDIR /app
 COPY --from=construccion --chown=node:node /app/package.json ./
