@@ -25,7 +25,7 @@ jobs:
         working-directory: despliegue
     steps:
       - name: Descargar el codigo
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
 
       # Mismo script que se usa en el servidor, con un dominio local.
       - name: Generar la configuracion con secretos aleatorios
