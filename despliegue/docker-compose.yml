@@ -148,6 +148,9 @@ services:
       REPRESENTANTE: ${SIMULADOR_REPRESENTANTE:-representante@colectivos.ejemplo.cl}
       AUTOS: ${SIMULADOR_AUTOS:-3}
       DURACION_MIN: ${SIMULADOR_DURACION_MIN:-240}
+      # Demo corta (Parte 20): mas rapido y viajes mas cortos.
+      VELOCIDAD_KMH: ${SIMULADOR_VELOCIDAD_KMH:-25}
+      VIAJE_MAX_M: ${SIMULADOR_VIAJE_MAX_M:-2500}
       TZ: America/Santiago
     depends_on:
       api:

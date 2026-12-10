@@ -1,5 +1,6 @@
 import type { INestApplication } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import * as os from 'node:os';
 import { type Db, MongoClient } from 'mongodb';
 import { Pool } from 'pg';
 
@@ -28,9 +29,11 @@ export async function conectarComoAdmin(
       configuracion.getOrThrow<string>('URL_POSTGRES'),
     max: 2,
   });
+  // runtimeAdapters: ver el comentario en src/comun/mongo/mongo.servicio.ts.
   const cliente = new MongoClient(
     configuracion.get<string>('URL_MONGO_ADMIN') ||
       configuracion.getOrThrow<string>('URL_MONGO'),
+    { runtimeAdapters: { os } },
   );
   await cliente.connect();
   return {

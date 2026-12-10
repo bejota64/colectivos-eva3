@@ -59,6 +59,45 @@ catálogo y la persona puede elegir el punto en el mapa: la pantalla funciona
 sin internet hacia afuera. Con `GEOCODIFICADOR=desactivado` no se consulta
 Nominatim (así corren las pruebas automáticas).
 
+### Faltas de ortografía (Parte 20)
+
+En las pruebas de usabilidad del 08-12-2026 una persona de más de 50 años no
+logró buscar su destino porque «todo debe tener las letras perfectas». Ahora,
+si una búsqueda no encuentra nada, el servidor corrige cada palabra que no
+existe por la más parecida de un vocabulario propio y busca otra vez:
+
+- el vocabulario sale del catálogo del MTT (calles de los recorridos, comunas y
+  terminales, unas 2.200 palabras) más palabras comunes de lugares («hospital»,
+  «plaza», «metro», «consultorio»…); se lee una vez y se renueva cada 24 h;
+- se permite 1 letra distinta en palabras de 4 o 5 letras y 2 en las más
+  largas, contando las letras cambiadas de lugar («hopsital»);
+- no se corrigen números ni palabras de menos de 4 letras;
+- la pantalla avisa: «No encontramos «plasa puente alto» tal cual. Te
+  mostramos lo que encontramos para «plaza puente alto»».
+
+Ejemplos verificados con el catálogo real: «plasa puente alto», «ospital
+sotero del rio», «consha y toro», «vicuna makena», «tobalava» y «eyzaguire»
+se corrigen; «Gabriela Mistral» (bien escrita) no se toca. Código:
+`api/src/modulos/como-llegar/corrector.ts`.
+
+### Decir el lugar y lugares elegidos antes (Parte 20)
+
+Para quien no sabe o no puede escribir en el teléfono:
+
+- **«Decir el lugar»:** usa el dictado del navegador (`SpeechRecognition`, en
+  Chrome de Android y en Safari), en español de Chile. Lo dicho se escribe en el
+  buscador y se busca solo, con el mismo corrector. Si el navegador no puede
+  dictar, el botón no aparece. Código: `web/src/comun/dictado.ts`.
+  - El audio lo procesa el servicio de dictado del navegador (Google o Apple),
+    como en el teclado del teléfono; la app recibe solo el texto. Lo explica
+    «Cómo usamos tus datos».
+  - El servidor permite el micrófono solo al propio sitio
+    (`Permissions-Policy: microphone=(self)` en el `Caddyfile`).
+- **«Elegiste antes»:** los últimos 4 lugares elegidos, como botones, para no
+  escribirlos otra vez. Se guardan solo en el teléfono, con la cuenta que los
+  eligió, y se borran al cerrar sesión. No se guarda «Tu ubicación» ni un punto
+  del mapa. Código: `web/src/pasajero/recientes.ts`.
+
 ## Datos personales y seguridad
 
 - A Nominatim viaja **solo el texto buscado**, nunca la ubicación ni la cuenta

@@ -61,8 +61,14 @@ Opciones (se escriben antes de `docker compose`, en la misma línea):
 | `SIMULADOR_TRAZADO` | `9001` | Otro trazado, por ejemplo una línea del catálogo creada para la demo |
 | `SIMULADOR_REPRESENTANTE` | `representante@colectivos.ejemplo.cl` | El representante de ese trazado |
 | `SIMULADOR_DURACION_MIN` | `240` | Minutos antes de terminar solo |
+| `SIMULADOR_VELOCIDAD_KMH` | `25` | Velocidad media, de 10 a 60 |
+| `SIMULADOR_VIAJE_MAX_M` | `2500` | Cuánto viaja como máximo cada grupo, de 300 a 2500 m |
 
 Ejemplo: `SIMULADOR_AUTOS=2 docker compose --profile demo up -d simulador`.
+
+**Demo corta** (para la presentación o una prueba con personas, donde esperar 10 minutos el viaje es demasiado):
+`SIMULADOR_VELOCIDAD_KMH=40 SIMULADOR_VIAJE_MAX_M=1000 docker compose --profile demo up -d simulador`.
+Así cada viaje dura unos 1 a 2 minutos.
 
 ## Qué dicen los registros
 

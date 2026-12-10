@@ -86,6 +86,19 @@ describe('Cómo llegar (un colectivo, sin trasbordos)', () => {
     await request(servidor).get('/api/como-llegar/opciones').query({ ...PLAZA_PUENTE_ALTO, hasta_latitud: -33.05, hasta_longitud: -71.6 }).set(conToken()).expect(400);
   });
 
+  it('corrige las faltas de ortografía cuando no encuentra nada (Parte 20)', async () => {
+    const r = await request(servidor).get('/api/como-llegar/lugares').query({ texto: 'Consha y Toro' }).set(conToken()).expect(200);
+    const cuerpo = r.body as { lugares: { nombre: string; fuente: string }[]; corregido: string | null };
+    expect(cuerpo.corregido).toBe('concha y toro');
+    expect(cuerpo.lugares.length).toBeGreaterThan(0);
+    expect(cuerpo.lugares.every((l) => l.fuente === 'catalogo')).toBe(true);
+    // Bien escrito no se corrige, y lo que no se parece a nada sigue sin resultados.
+    const bien = await request(servidor).get('/api/como-llegar/lugares').query({ texto: 'Concha y Toro' }).set(conToken()).expect(200);
+    expect((bien.body as { corregido: string | null }).corregido).toBeNull();
+    const nada = await request(servidor).get('/api/como-llegar/lugares').query({ texto: 'xqwzrt plmnb' }).set(conToken()).expect(200);
+    expect(nada.body).toMatchObject({ lugares: [], corregido: null });
+  });
+
   it('busca lugares en los terminales del catálogo, sin salir a internet en las pruebas', async () => {
     const r = await request(servidor).get('/api/como-llegar/lugares').query({ texto: 'Concha y Toro' }).set(conToken()).expect(200);
     const cuerpo = r.body as { lugares: { nombre: string; fuente: string; latitud: number }[]; atribucion: string | null };

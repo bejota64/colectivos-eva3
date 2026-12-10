@@ -77,6 +77,13 @@ test('cada grupo se baja entre 800 m y 2,5 km mas adelante', () => {
   assert.equal(metrosHastaBajar(() => 1), 2500);
 });
 
+test('para una demo corta el viaje maximo se puede achicar, nunca bajo 300 m (Parte 20)', () => {
+  assert.equal(metrosHastaBajar(() => 1, 1000), 1000);
+  assert.equal(metrosHastaBajar(() => 0, 1000), 500);
+  assert.equal(metrosHastaBajar(() => 0, 50), 150);
+  assert.equal(metrosHastaBajar(() => 1, 9999), 2500);
+});
+
 test('los asientos libres quedan entre 0 y la capacidad', () => {
   assert.equal(acotar(-1, 4), 0);
   assert.equal(acotar(5, 4), 4);

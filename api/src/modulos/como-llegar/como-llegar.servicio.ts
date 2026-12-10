@@ -2,6 +2,7 @@ import { BadRequestException, Injectable } from '@nestjs/common';
 import { type Coordenada, distanciaMetros, minutosEstimados } from '../../comun/geo';
 import { lugarCorto, palabras, patron, resumir } from '../catalogo/catalogo.servicio';
 import { type CandidataFila, ComoLlegarRepositorio } from './como-llegar.repositorio';
+import { armarVocabulario, corregirTexto, type Vocabulario } from './corrector';
 import { GeocodificadorServicio, type Lugar } from './geocodificador.servicio';
 import {
   agrupar,
@@ -20,6 +21,8 @@ export const CAMINAR_DIRECTO_M = 400;
 export const VIAJE_MAXIMO_M = 60_000;
 /** Puntos del tramo que se dibujan como maximo (el catalogo trae uno cada ~90 m). */
 const MAXIMO_PUNTOS_TRAMO = 150;
+/** El vocabulario del corrector se vuelve a leer una vez al dia (el catalogo cambia poco). */
+const DURACION_VOCABULARIO_MS = 24 * 60 * 60 * 1000;
 
 type Opcion = Candidata & { fila: CandidataFila };
 
@@ -37,13 +40,40 @@ function simplificar(puntos: Coordenada[], n: number): Coordenada[] {
  */
 @Injectable()
 export class ComoLlegarServicio {
+  private vocabulario: { valor: Promise<Vocabulario>; hasta: number } | null = null;
+
   constructor(
     private readonly repositorio: ComoLlegarRepositorio,
     private readonly geocodificador: GeocodificadorServicio,
   ) {}
 
-  /** Direcciones de OpenStreetMap y terminales del catalogo que calzan con el texto. */
+  private leerVocabulario(): Promise<Vocabulario> {
+    if (!this.vocabulario || this.vocabulario.hasta < Date.now()) {
+      const valor = this.repositorio.textosVocabulario().then(armarVocabulario);
+      this.vocabulario = { valor, hasta: Date.now() + DURACION_VOCABULARIO_MS };
+      // Si la lectura falla, la proxima busqueda lo intenta de nuevo.
+      valor.catch(() => {
+        this.vocabulario = null;
+      });
+    }
+    return this.vocabulario.valor;
+  }
+
+  /**
+   * Direcciones de OpenStreetMap y terminales del catalogo que calzan con el
+   * texto. Si no hay ninguno, corrige las faltas de ortografia y busca de
+   * nuevo; `corregido` dice con que texto se encontraron (Parte 20).
+   */
   async lugares(texto: string) {
+    const encontrados = await this.buscarLugares(texto);
+    if (encontrados.lugares.length > 0) return { ...encontrados, corregido: null };
+    const corregido = corregirTexto(texto, await this.leerVocabulario());
+    if (!corregido) return { ...encontrados, corregido: null };
+    const segundaVuelta = await this.buscarLugares(corregido);
+    return segundaVuelta.lugares.length > 0 ? { ...segundaVuelta, corregido } : { ...encontrados, corregido: null };
+  }
+
+  private async buscarLugares(texto: string) {
     const [osm, terminales] = await Promise.all([
       this.geocodificador.buscar(texto),
       this.repositorio.terminales(palabras(texto).map(patron)),

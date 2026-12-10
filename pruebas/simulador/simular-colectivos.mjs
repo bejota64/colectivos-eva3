@@ -38,7 +38,8 @@
  *   TRAZADO        codigo del trazado, por defecto 9001
  *   REPRESENTANTE  correo del representante del trazado, por defecto representante@colectivos.ejemplo.cl
  *   AUTOS          cuantos autos simulados, 1 a 3 (por defecto 3)
- *   VELOCIDAD_KMH  velocidad media, por defecto 25
+ *   VELOCIDAD_KMH  velocidad media, por defecto 25 (de 10 a 60)
+ *   VIAJE_MAX_M    cuanto viaja como maximo cada grupo, por defecto 2500 (de 300 a 2500)
  *   DURACION_MIN   minutos antes de terminar solo, por defecto 240
  */
 import { pathToFileURL } from 'node:url';
@@ -112,9 +113,15 @@ export function solicitudesQueCaben(solicitudes, libres) {
   return aceptadas;
 }
 
-/** Cuantos metros mas adelante se baja un grupo: entre 800 m y 2,5 km. */
-export function metrosHastaBajar(aleatorio) {
-  return 800 + Math.round(aleatorio() * 1700);
+/**
+ * Cuantos metros mas adelante se baja un grupo: entre 800 m y 2,5 km. Para
+ * una demostracion corta (Parte 20: en las pruebas con personas el viaje
+ * tardaba demasiado) se puede bajar el maximo; el minimo queda en la mitad.
+ */
+export function metrosHastaBajar(aleatorio, maximo = 2500) {
+  const tope = Math.min(Math.max(Math.round(maximo), 300), 2500);
+  const minimo = Math.min(800, Math.round(tope / 2));
+  return minimo + Math.round(aleatorio() * (tope - minimo));
 }
 
 /** Asientos libres dentro de 0..capacidad. */
@@ -287,12 +294,16 @@ export async function simular({
   correoRepresentante = process.env.REPRESENTANTE ?? 'representante@colectivos.ejemplo.cl',
   cantidad = Number(process.env.AUTOS ?? 3),
   velocidadKmh = Number(process.env.VELOCIDAD_KMH ?? 25),
+  viajeMaxM = Number(process.env.VIAJE_MAX_M ?? 2500),
   duracionMin = Number(process.env.DURACION_MIN ?? 240),
   aleatorio = Math.random,
 } = {}) {
   if (!clave) throw new Error('Falta CLAVE_DEMO (contrasena de las cuentas de prueba)');
   // Hasta 3 autos: con cada auto pidiendo cada 5 s, mas autos superarian el limite de 100 peticiones por minuto por IP.
   if (!Number.isInteger(cantidad) || cantidad < 1 || cantidad > 3) throw new Error('AUTOS debe ser 1, 2 o 3');
+  // La API rechaza velocidades increibles; para una demo, 60 km/h en ciudad ya es mucho.
+  if (!Number.isFinite(velocidadKmh) || velocidadKmh < 10 || velocidadKmh > 60) throw new Error('VELOCIDAD_KMH debe estar entre 10 y 60');
+  if (!Number.isFinite(viajeMaxM) || viajeMaxM < 300 || viajeMaxM > 2500) throw new Error('VIAJE_MAX_M debe estar entre 300 y 2500');
   const api = `${base.replace(/\/$/, '')}/api`;
   const cliente = crearCliente(api, clave);
 
@@ -394,7 +405,7 @@ export async function simular({
           // Fin de la parada, con el auto detenido: «Subió el 100».
           const r = await cliente.pedir(c, 'POST', `/jornadas/actual/pasajeros/grupos/${c.recogiendo}/subio`);
           if (r.estado === 200) {
-            c.aBordo.push({ codigo: c.recogiendo, bajaEn: c.metros + metrosHastaBajar(aleatorio) });
+            c.aBordo.push({ codigo: c.recogiendo, bajaEn: c.metros + metrosHastaBajar(aleatorio, viajeMaxM) });
             registrar(`${c.patente} marca «Subió el ${c.recogiendo}»: quedan ${r.datos.asientos_disponibles} asientos`);
           } else {
             registrar(`${c.patente} no pudo marcar la subida del ${c.recogiendo} (${r.estado} ${r.datos?.message ?? ''})`);
