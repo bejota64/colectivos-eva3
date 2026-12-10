@@ -42,7 +42,7 @@ export function Viajes() {
           <p>
             <b>Todavía no tienes viajes.</b>
           </p>
-          <p>Cuando toques «Me subí» en un colectivo, el viaje aparece aquí para que lo califiques.</p>
+          <p>Cuando el conductor marque que subiste, el viaje aparece aquí para que lo califiques.</p>
         </div>
       )}
       <ul className="viajes">

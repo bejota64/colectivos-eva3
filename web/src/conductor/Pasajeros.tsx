@@ -2,14 +2,15 @@
  * Flujo nuevo (EVA 4), lado del conductor: solicitudes tipo Uber, grupos
  * que lo esperan y grupos a bordo, identificados por su codigo (100, 200...).
  *
- * Ley 21.377: la solicitud es un solo toque grande y vence sola a los 30 s;
- * subida, bajada y «No estaba» se marcan con el auto detenido (la API
- * tambien lo exige).
+ * Ley 21.377: la solicitud es un solo toque grande, se lee en voz alta para
+ * no tener que mirar la pantalla y vence sola a los 30 s; subida, bajada y
+ * «No estaba» se marcan con el auto detenido (la API tambien lo exige).
  */
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { MapPin, UserRoundX, UsersRound } from 'lucide-react';
 import { formatoDistancia } from '../comun/formato';
 import type { GrupoABordo, GrupoEsperando, SolicitudConductor } from '../comun/tipos';
+import { callar, ESPERA_VOZ_MS, hablar, textoParaVoz } from './voz';
 
 const PLAZO_S = 30;
 
@@ -49,9 +50,23 @@ interface PropsSolicitud {
   alRechazar(): void;
 }
 
-/** Solicitud a pantalla completa, con cuenta regresiva de 30 s. */
+/** Solicitud a pantalla completa, con cuenta regresiva de 30 s y lectura en voz alta. */
 export function SolicitudEntrante({ solicitud, restantes, ocupado, alAceptar, alRechazar }: PropsSolicitud) {
-  useEffect(() => avisarConSonido(), [solicitud.solicitud_id]);
+  // La distancia se actualiza cada 3 s mientras la solicitud sigue abierta:
+  // se lee una sola vez, con lo que se sabe al llegar.
+  const texto = textoParaVoz(solicitud);
+  const textoActual = useRef(texto);
+  useEffect(() => {
+    textoActual.current = texto;
+  }, [texto]);
+  useEffect(() => {
+    avisarConSonido();
+    const espera = window.setTimeout(() => hablar(textoActual.current), ESPERA_VOZ_MS);
+    return () => {
+      window.clearTimeout(espera);
+      callar();
+    };
+  }, [solicitud.solicitud_id]);
   const radio = 52;
   const vuelta = 2 * Math.PI * radio;
   return (

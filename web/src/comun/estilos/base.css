@@ -264,7 +264,7 @@ textarea.entrada { padding: 12px 14px; min-height: 104px; resize: vertical; }
 .marcador-contenedor { background: none; border: 0; }
 .marcador-colectivo {
   position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center;
-  width: 60px; height: 42px; padding-bottom: 5px; background: var(--amarillo); color: #000;
+  width: 72px; height: 48px; padding-bottom: 9px; background: var(--amarillo); color: #000;
   border: 2px solid #000; border-radius: 7px; font-family: var(--texto-letrero); line-height: 1;
   box-shadow: 0 6px 14px -6px rgba(0, 0, 0, 0.55); overflow: visible;
   transition: transform 0.15s;
@@ -279,7 +279,10 @@ textarea.entrada { padding: 12px 14px; min-height: 104px; resize: vertical; }
   content: ''; position: absolute; left: 50%; bottom: -9px; margin-left: -6px;
   border: 6px solid transparent; border-top-color: #000; border-bottom: 0;
 }
-.marcador-colectivo b { font-size: 22px; font-weight: 700; }
+.marcador-colectivo b { display: flex; align-items: baseline; gap: 3px; font-size: 22px; font-weight: 700; }
+/* Parte 20: «3 libres» en el letrero, sin leyenda aparte (U-08). */
+.marcador-colectivo b small { font-size: 13px; font-weight: 700; }
+.marcador-colectivo b.completo { font-size: 16px; }
 .marcador-colectivo span { font-size: 10px; font-weight: 600; letter-spacing: 0.05em; }
 .marcador-colectivo.seleccionado { transform: scale(1.15); box-shadow: 0 0 0 4px rgba(255, 199, 44, 0.45), 0 8px 18px -6px rgba(0, 0, 0, 0.6); }
 .marcador-colectivo.atenuado { background: #f3e2b0; border-color: #6b6e75; color: #45484f; }

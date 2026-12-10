@@ -18,7 +18,7 @@ export function Acceso() {
         <Marca app="Pasajero" oscura />
         <div className="acceso-portada-texto">
           <h1>Mira dónde viene tu colectivo</h1>
-          <p>Y avisa que lo estás esperando: el conductor sabe cuánta gente hay en tu esquina antes de llegar.</p>
+          <p>Y pídelo desde la calle: el conductor ve cuántos son y dónde esperan antes de llegar.</p>
         </div>
         <div className="acceso-escena" aria-hidden="true">
           <Cordillera className="acceso-cordillera" />
@@ -156,32 +156,42 @@ function FormularioRegistro() {
 }
 
 /**
- * Terminos de uso en lenguaje simple (R-24, H-10). Antes la casilla los
- * nombraba pero no habia nada que leer. Version completa: anexo del informe.
+ * Terminos de uso en lenguaje simple (R-24, H-10). Se leen al registrarse y
+ * desde Mi cuenta. Version 1.1 (Parte 20): flujo nuevo (pedir y código),
+ * menores de 14 años y cambios sin prometer avisos que la app no hace.
+ * La version que acepta cada persona queda en la tabla `consentimientos`
+ * (VERSION_POLITICA en la API). Version completa: anexo del informe.
  */
 export function TerminosUso({ abierta, alCerrar }: { abierta: boolean; alCerrar(): void }) {
   return (
     <Dialogo abierto={abierta} alCerrar={alCerrar} titulo="Términos de uso">
       <div className="texto-legal">
         <p>
-          <b>El servicio:</b> te muestra dónde vienen los colectivos de la línea, cuántos asientos
-          traen y cuánto falta, y te deja avisar que esperas. Lo ofrece la asociación de tu línea.
+          <b>El servicio:</b> te muestra dónde vienen los colectivos de la línea, cuántos asientos libres traen y
+          cuánto falta. Te deja pedir el colectivo para ti y tu grupo (hasta 4 personas) y te da un código para subir.
+          Lo ofrece la asociación de tu línea.
         </p>
         <p>
-          <b>Son estimaciones:</b> la posición y los minutos dependen del GPS y de la señal del
-          conductor. La app no garantiza que el colectivo se detenga ni que haya asiento.
+          <b>Son estimaciones:</b> la posición y los minutos dependen del GPS y de la señal del conductor. El conductor
+          puede no aceptar tu pedido, por ejemplo si va lleno. La app no garantiza que el colectivo se detenga ni que
+          haya asiento.
         </p>
         <p>
-          <b>Uso correcto:</b> no avises si no vas a esperar, no envíes reportes falsos ni ofensivos y
-          no intentes entrar a cuentas ajenas. Tu cuenta es personal.
+          <b>Uso correcto:</b> pide solo si vas a esperar y cancela si ya no lo necesitas. No envíes reportes falsos ni
+          ofensivos y no intentes entrar a cuentas ajenas. Tu cuenta es personal.
         </p>
         <p>
           <b>Pago:</b> la app no cobra nada. El pasaje se paga al conductor, como siempre.
         </p>
         <p>
-          <b>Cambios:</b> si estos términos cambian, te los volvemos a mostrar. Puedes eliminar tu
-          cuenta cuando quieras desde Mi cuenta.
+          <b>Menores de edad:</b> si tienes menos de 14 años, tu madre, padre o apoderado debe crear la cuenta contigo
+          o autorizarla.
         </p>
+        <p>
+          <b>Cambios:</b> si estos términos cambian, publicaremos aquí la versión nueva con su fecha. Si no estás de
+          acuerdo, puedes eliminar tu cuenta cuando quieras desde Mi cuenta.
+        </p>
+        <p className="texto-legal-version">Versión 1.1, diciembre de 2026.</p>
       </div>
       <button type="button" className="boton boton-oscuro boton-ancho" onClick={alCerrar}>
         Entendido
@@ -208,9 +218,15 @@ export function PoliticaPrivacidad({ abierta, alCerrar }: { abierta: boolean; al
           <b>Tus viajes:</b> cuándo subiste y a qué colectivo, para que puedas calificarlo o reportarlo.
         </p>
         <p>
+          <b>Tu voz:</b> solo si tocas «Hablar» para decir un lugar. La convierte en texto el dictado de tu teléfono o de
+          tu navegador (Google o Apple), como en el teclado; la app recibe solo el texto y no guarda audio. Los lugares que
+          eliges quedan guardados solo en este teléfono y se borran al cerrar sesión.
+        </p>
+        <p>
           <b>Tus derechos:</b> puedes retirar el permiso de ubicación y eliminar tu cuenta cuando quieras, desde Mi
           cuenta.
         </p>
+        <p className="texto-legal-version">Versión 1.1, diciembre de 2026.</p>
       </div>
       <button type="button" className="boton boton-oscuro boton-ancho" onClick={alCerrar}>
         Entendido

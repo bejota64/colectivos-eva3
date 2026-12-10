@@ -1,6 +1,6 @@
 /** Datos de la cuenta y derechos del titular: permiso de ubicacion y eliminacion (Ley 21.719). */
 import { useState, type FormEvent } from 'react';
-import { MapPin, ShieldCheck } from 'lucide-react';
+import { FileText, MapPin, ShieldCheck } from 'lucide-react';
 import { api, ErrorApi } from '../comun/api';
 import { Dialogo } from '../comun/componentes/Dialogo';
 import { Campo, CampoClave, MensajeError } from '../comun/componentes/Formulario';
@@ -9,7 +9,7 @@ import { iniciales } from '../comun/formato';
 import { textoDeError } from '../comun/ganchos';
 import { preferencias } from '../comun/geo';
 import { useSesion, useUsuario } from '../comun/sesion';
-import { PoliticaPrivacidad } from './Acceso';
+import { PoliticaPrivacidad, TerminosUso } from './Acceso';
 import { Subpagina } from './Subpagina';
 
 export function Cuenta() {
@@ -23,6 +23,7 @@ export function Cuenta() {
   const [ubicacion, setUbicacion] = useState(() => preferencias.leer('ubicacion') === 'aceptada');
   const [errorUbicacion, setErrorUbicacion] = useState('');
   const [verPrivacidad, setVerPrivacidad] = useState(false);
+  const [verTerminos, setVerTerminos] = useState(false);
   const [verEliminar, setVerEliminar] = useState(false);
 
   async function guardar(evento: FormEvent) {
@@ -116,7 +117,7 @@ export function Cuenta() {
             <p className="permiso-estado">
               {ubicacion
                 ? 'Activa. Se usa solo con la app abierta, para calcular tiempos y ubicar tu aviso.'
-                : 'Sin permiso. Puedes ver el mapa, pero no los minutos ni avisar que esperas.'}
+                : 'Sin permiso. Puedes ver el mapa, pero no cuánto falta ni pedir el colectivo.'}
             </p>
           </div>
         </div>
@@ -127,6 +128,11 @@ export function Cuenta() {
         <button type="button" className="boton boton-texto permiso-politica" onClick={() => setVerPrivacidad(true)}>
           <ShieldCheck size={18} aria-hidden="true" />
           Cómo usamos tus datos
+        </button>
+        {/* Parte 20: los términos también se pueden releer después de registrarse. */}
+        <button type="button" className="boton boton-texto permiso-politica" onClick={() => setVerTerminos(true)}>
+          <FileText size={18} aria-hidden="true" />
+          Términos de uso
         </button>
       </section>
 
@@ -148,6 +154,7 @@ export function Cuenta() {
       </section>
 
       <PoliticaPrivacidad abierta={verPrivacidad} alCerrar={() => setVerPrivacidad(false)} />
+      <TerminosUso abierta={verTerminos} alCerrar={() => setVerTerminos(false)} />
       <EliminarCuenta abierto={verEliminar} alCerrar={() => setVerEliminar(false)} />
     </Subpagina>
   );
