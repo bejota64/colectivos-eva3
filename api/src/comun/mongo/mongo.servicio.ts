@@ -1,5 +1,6 @@
 import { Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import * as os from 'node:os';
 import { Collection, Db, Document, MongoClient } from 'mongodb';
 import type { PuntoGeoJson } from '../geo';
 
@@ -69,6 +70,12 @@ export class MongoServicio implements OnModuleInit, OnModuleDestroy {
         // Sin esto, un campo undefined se guardaria como null y el validador
         // de la coleccion lo rechazaria (por ejemplo direccion_ip).
         ignoreUndefined: true,
+        // El driver 7 carga el modulo os con import() dinamico para armar los
+        // datos del cliente que exige MongoDB al conectarse. En Jest ese
+        // import() falla sin aviso, los datos quedan vacios y el servidor
+        // rechaza la conexion («Missing required sub-document 'driver'»).
+        // Se lo entregamos directo y funciona igual en Node y en Jest.
+        runtimeAdapters: { os },
       },
     );
   }
