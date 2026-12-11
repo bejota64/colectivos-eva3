@@ -455,6 +455,8 @@ test.describe('App del pasajero', () => {
     await page.getByRole('button', { name: 'Cómo usamos tus datos' }).click();
     const politica = page.getByRole('dialog', { name: 'Cómo usamos tus datos' });
     await expect(politica).toContainText('Tu voz:');
+    // Con el flujo nuevo el conductor sí ve el primer nombre de quien pide: la política lo dice.
+    await expect(politica).toContainText('el conductor ve tu primer nombre');
     await expect(politica).toContainText('Versión 1.1, diciembre de 2026.');
     sinErrores();
   });
