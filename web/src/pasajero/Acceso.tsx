@@ -211,14 +211,18 @@ export function PoliticaPrivacidad({ abierta, alCerrar }: { abierta: boolean; al
         </p>
         <p>
           <b>Tu ubicación:</b> solo si das permiso, y solo mientras la app está abierta. Se usa para calcular cuánto
-          falta para que llegue el colectivo y en qué tramo del recorrido esperas. Los conductores ven cuántas personas
-          esperan en cada tramo, nunca quién eres ni tu punto exacto.
+          falta para que llegue el colectivo y en qué tramo del recorrido esperas.
+        </p>
+        <p>
+          <b>Cuando pides un colectivo:</b> el conductor ve tu primer nombre, cuántos son y a qué distancia estás por el
+          recorrido, para poder recogerte. No ve tu apellido, tu correo ni tu teléfono. Los demás conductores solo ven
+          cuántas personas esperan en cada tramo.
         </p>
         <p>
           <b>Tus viajes:</b> cuándo subiste y a qué colectivo, para que puedas calificarlo o reportarlo.
         </p>
         <p>
-          <b>Tu voz:</b> solo si tocas «Hablar» para decir un lugar. La convierte en texto el dictado de tu teléfono o de
+          <b>Tu voz:</b> solo si tocas «Decir el lugar» en «¿Cómo llego?». La convierte en texto el dictado de tu teléfono o de
           tu navegador (Google o Apple), como en el teclado; la app recibe solo el texto y no guarda audio. Los lugares que
           eliges quedan guardados solo en este teléfono y se borran al cerrar sesión.
         </p>
