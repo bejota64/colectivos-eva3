@@ -12,18 +12,21 @@
  */
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
-import { BusFront, ExternalLink, LocateFixed, MapPin, Search } from 'lucide-react';
+import { BusFront, Clock, ExternalLink, LocateFixed, MapPin, Mic, MicOff, Search } from 'lucide-react';
 import { api } from '../comun/api';
 import { Dialogo } from '../comun/componentes/Dialogo';
 import { MensajeError } from '../comun/componentes/Formulario';
 import { Letrero } from '../comun/componentes/Letrero';
 import { Mapa, type Marca } from '../comun/componentes/Mapa';
 import { Cargando } from '../comun/componentes/OtraApp';
+import { dictar, puedeDictar } from '../comun/dictado';
 import { formatoDistancia } from '../comun/formato';
 import { textoDeError, useDatos } from '../comun/ganchos';
 import { preferencias } from '../comun/geo';
+import { useSesion } from '../comun/sesion';
 import type { Coordenada, LineaDeOpcion, LugaresEncontrados, OpcionesViaje, OpcionViaje, PuntoDeViaje } from '../comun/tipos';
 import { ConsentimientoUbicacion, ubicacionAceptada } from './ConsentimientoUbicacion';
+import { guardarReciente, leerRecientes, type LugarReciente } from './recientes';
 import { Subpagina } from './Subpagina';
 
 type Campo = 'desde' | 'hasta';
@@ -124,6 +127,10 @@ export function ComoLlegar() {
   const [verPermiso, setVerPermiso] = useState(false);
   const [ubicando, setUbicando] = useState(false);
   const [errorUbicacion, setErrorUbicacion] = useState('');
+  // Parte 20: los últimos lugares elegidos, solo en este teléfono y con esta cuenta.
+  const { estado } = useSesion();
+  const usuarioId = estado.tipo === 'con-sesion' ? estado.usuario.id : null;
+  const [recientes, setRecientes] = useState<LugarReciente[]>(() => (usuarioId ? leerRecientes(usuarioId) : []));
 
   const clave = desde && hasta ? `${desde.latitud},${desde.longitud}|${hasta.latitud},${hasta.longitud}` : '';
   const resultado = useDatos(
@@ -151,6 +158,11 @@ export function ComoLlegar() {
     siguiente.set(campo, `${punto.latitud.toFixed(decimales)},${punto.longitud.toFixed(decimales)}`);
     siguiente.set(`${campo}_nombre`, punto.nombre);
     siguiente.delete('opcion');
+    // «Tu ubicación» y un punto del mapa no se guardan: no tienen un nombre útil y serían la posición de la persona.
+    if (usuarioId && punto.nombre !== TU_UBICACION && punto.nombre !== PUNTO_EN_EL_MAPA) {
+      guardarReciente(usuarioId, punto);
+      setRecientes(leerRecientes(usuarioId));
+    }
     setParametros(siguiente, { replace: true });
     setEditando(null);
     setEnMapa(null);
@@ -216,7 +228,7 @@ export function ComoLlegar() {
       <section className="tarjeta viaje-puntos" aria-label="Tu viaje">
         <CampoLugar
           campo="desde"
-          etiqueta="Desde"
+          etiqueta="¿Dónde estás?"
           punto={desde}
           vacio={ubicando ? 'Buscando tu ubicación…' : TU_UBICACION}
           abierto={editando === 'desde'}
@@ -224,6 +236,7 @@ export function ComoLlegar() {
           alCerrar={() => setEditando(null)}
           alElegir={(p) => fijar('desde', p)}
           alElegirEnMapa={() => setEnMapa('desde')}
+          recientes={recientes}
           alUsarUbicacion={() => {
             setEditando(null);
             usarMiUbicacion();
@@ -231,14 +244,15 @@ export function ComoLlegar() {
         />
         <CampoLugar
           campo="hasta"
-          etiqueta="Hasta"
+          etiqueta="¿Adónde vas?"
           punto={hasta}
-          vacio="¿A dónde vas?"
+          vacio="Todavía no eliges el lugar"
           abierto={editando === 'hasta'}
           alAbrir={() => setEditando('hasta')}
           alCerrar={hasta ? () => setEditando(null) : undefined}
           alElegir={(p) => fijar('hasta', p)}
           alElegirEnMapa={() => setEnMapa('hasta')}
+          recientes={recientes}
         />
       </section>
 
@@ -297,10 +311,24 @@ interface PropsCampo {
   alElegir(punto: Punto): void;
   alElegirEnMapa(): void;
   alUsarUbicacion?(): void;
+  /** Lugares elegidos antes (Parte 20), para tocarlos en vez de escribir. */
+  recientes: LugarReciente[];
 }
 
-/** Una fila del viaje («Desde», «Hasta»): muestra el punto o, abierta, el buscador. */
-function CampoLugar({ campo, etiqueta, punto, vacio, abierto, alAbrir, alCerrar, alElegir, alElegirEnMapa, alUsarUbicacion }: PropsCampo) {
+/** Una fila del viaje («¿Dónde estás?», «¿Adónde vas?»): muestra el punto o, abierta, el buscador. */
+function CampoLugar({
+  campo,
+  etiqueta,
+  punto,
+  vacio,
+  abierto,
+  alAbrir,
+  alCerrar,
+  alElegir,
+  alElegirEnMapa,
+  alUsarUbicacion,
+  recientes,
+}: PropsCampo) {
   const [texto, setTexto] = useState('');
   const [buscado, setBuscado] = useState('');
   const [encontrados, setEncontrados] = useState<LugaresEncontrados | null>(null);
@@ -308,6 +336,11 @@ function CampoLugar({ campo, etiqueta, punto, vacio, abierto, alAbrir, alCerrar,
   const [error, setError] = useState('');
   const entrada = useRef<HTMLInputElement>(null);
   const id = `buscar-${campo}`;
+  // Parte 20: decir el lugar en vez de escribirlo (si el navegador puede dictar).
+  const conDictado = puedeDictar();
+  const [escuchando, setEscuchando] = useState(false);
+  const cancelarDictado = useRef<(() => void) | null>(null);
+  useEffect(() => () => cancelarDictado.current?.(), []);
 
   // Al abrir el buscador (lo pidio la persona), el cursor queda en el texto.
   useEffect(() => {
@@ -316,7 +349,11 @@ function CampoLugar({ campo, etiqueta, punto, vacio, abierto, alAbrir, alCerrar,
 
   async function buscar(evento: FormEvent) {
     evento.preventDefault();
-    const limpio = limpiarBusqueda(texto);
+    await buscarTexto(texto);
+  }
+
+  async function buscarTexto(valor: string) {
+    const limpio = limpiarBusqueda(valor);
     if (limpio.length < 3) {
       setError('Escribe al menos 3 letras: una calle, un número o un lugar.');
       return;
@@ -333,6 +370,40 @@ function CampoLugar({ campo, etiqueta, punto, vacio, abierto, alAbrir, alCerrar,
     }
   }
 
+  function hablar() {
+    if (escuchando) {
+      cancelarDictado.current?.();
+      return;
+    }
+    setError('');
+    const cancelar = dictar({
+      alTexto: (dicho) => {
+        setTexto(dicho);
+        void buscarTexto(dicho);
+      },
+      alTerminar: (problema) => {
+        setEscuchando(false);
+        cancelarDictado.current = null;
+        if (problema) setError(problema);
+      },
+    });
+    if (cancelar) {
+      cancelarDictado.current = cancelar;
+      setEscuchando(true);
+    }
+  }
+
+  /** Al volver a abrir el buscador se parte de cero: así se ven los lugares elegidos antes. */
+  function abrir() {
+    setTexto('');
+    setBuscado('');
+    setEncontrados(null);
+    setError('');
+    alAbrir();
+  }
+
+  const sinBuscar = !texto.trim() && !encontrados && !buscando && !escuchando;
+
   return (
     <div className="viaje-campo" data-campo={campo} data-abierto={abierto || undefined}>
       <span className="viaje-campo-via" aria-hidden="true" />
@@ -342,9 +413,9 @@ function CampoLugar({ campo, etiqueta, punto, vacio, abierto, alAbrir, alCerrar,
             <span className="viaje-campo-etiqueta">{etiqueta}</span>
             <b className={punto ? '' : 'viaje-campo-vacio'}>{punto?.nombre ?? vacio}</b>
           </span>
-          <button type="button" className="boton boton-texto" onClick={alAbrir}>
+          <button type="button" className="boton boton-texto" onClick={abrir}>
             {punto || campo === 'desde' ? 'Cambiar' : 'Elegir'}
-            <span className="solo-lector"> {etiqueta.toLowerCase()}</span>
+            <span className="solo-lector"> {campo === 'hasta' ? 'el lugar adonde vas' : 'dónde estás'}</span>
           </button>
         </div>
       ) : (
@@ -361,7 +432,7 @@ function CampoLugar({ campo, etiqueta, punto, vacio, abierto, alAbrir, alCerrar,
                 type="search"
                 value={texto}
                 onChange={(e) => setTexto(e.target.value)}
-                placeholder={campo === 'hasta' ? 'Calle y número, o un lugar' : 'Desde dónde sales'}
+                placeholder={campo === 'hasta' ? 'Ej.: Hospital Sótero del Río' : 'Ej.: Plaza de Puente Alto'}
                 maxLength={80}
                 enterKeyHint="search"
                 autoComplete="off"
@@ -371,7 +442,24 @@ function CampoLugar({ campo, etiqueta, punto, vacio, abierto, alAbrir, alCerrar,
               </button>
             </div>
           </form>
+          {escuchando && (
+            <p className="viaje-escuchando" role="status">
+              Te escuchamos: di el lugar, por ejemplo «{campo === 'hasta' ? 'Hospital Sótero del Río' : 'Plaza de Puente Alto'}».
+            </p>
+          )}
           <div className="viaje-atajos">
+            {conDictado && (
+              <button
+                type="button"
+                className={`boton boton-secundario boton-microfono${escuchando ? ' escuchando' : ''}`}
+                onClick={hablar}
+                aria-pressed={escuchando}
+                aria-label={escuchando ? 'Dejar de escuchar' : 'Decir el lugar con la voz'}
+              >
+                {escuchando ? <MicOff size={18} aria-hidden="true" /> : <Mic size={18} aria-hidden="true" />}
+                {escuchando ? 'Dejar de escuchar' : 'Decir el lugar'}
+              </button>
+            )}
             {alUsarUbicacion && (
               <button type="button" className="boton boton-secundario" onClick={alUsarUbicacion}>
                 <LocateFixed size={18} aria-hidden="true" />
@@ -389,9 +477,33 @@ function CampoLugar({ campo, etiqueta, punto, vacio, abierto, alAbrir, alCerrar,
             )}
           </div>
           <MensajeError>{error}</MensajeError>
+          {sinBuscar && recientes.length > 0 && (
+            <div className="viaje-lugares viaje-recientes">
+              <p className="viaje-campo-etiqueta" id={`${id}-recientes`}>
+                Elegiste antes
+              </p>
+              <ul aria-labelledby={`${id}-recientes`}>
+                {recientes.map((l) => (
+                  <li key={`${l.latitud},${l.longitud},${l.nombre}`}>
+                    <button type="button" className="viaje-lugar" onClick={() => alElegir(l)}>
+                      <Clock size={18} aria-hidden="true" />
+                      <span>
+                        <b>{l.nombre}</b>
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
           {buscando && <Cargando texto="Buscando el lugar…" />}
           {encontrados && !buscando && (
             <div className="viaje-lugares">
+              {encontrados.corregido && encontrados.lugares.length > 0 && (
+                <p className="viaje-corregido" role="status">
+                  No encontramos «{buscado}» tal cual. Te mostramos lo que encontramos para <b>«{encontrados.corregido}»</b>.
+                </p>
+              )}
               {encontrados.lugares.length === 0 ? (
                 <p className="viaje-sin-lugares">
                   No encontramos «{buscado}». Prueba con la calle y el número, o elige el punto en el mapa.

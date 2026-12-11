@@ -428,6 +428,14 @@ function lugaresSimulados(texto: string) {
   if (t.includes('hospital')) {
     return { lugares: [{ nombre: 'Hospital Sótero del Río', detalle: 'Puente Alto', latitud: -33.5776, longitud: -70.581, fuente: 'catalogo' }], atribucion: null };
   }
+  // Parte 20: con faltas de ortografia la API corrige y avisa con que texto encontro.
+  if (t.includes('ospital')) {
+    return {
+      lugares: [{ nombre: 'Hospital Sótero del Río', detalle: 'Puente Alto', latitud: -33.5776, longitud: -70.581, fuente: 'catalogo' }],
+      atribucion: null,
+      corregido: 'hospital sotero del rio',
+    };
+  }
   return { lugares: [], atribucion: null };
 }
 

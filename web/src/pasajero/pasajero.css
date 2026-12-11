@@ -259,6 +259,7 @@
   color: var(--sobre-negro-2); font-weight: 700; font-size: 16px;
 }
 .sentidos button[aria-pressed='true'] { background: var(--amarillo); color: #000; }
+.sentidos-titulo { grid-column: 1 / -1; padding: 2px 8px 0; color: var(--sobre-negro-2); font-size: 13px; font-weight: 700; }
 .sentidos button:disabled:not([aria-pressed='true']) { opacity: 0.45; cursor: not-allowed; }
 .sentidos-pagina { margin-top: 0; }
 
@@ -267,12 +268,13 @@
   position: absolute; z-index: 900; right: 12px; top: 150px;
   display: flex; flex-direction: column; align-items: flex-end; gap: 8px;
 }
-.leyenda-mapa, .mapa-boton, .mapa-elegida {
+.mapa-boton, .mapa-elegida {
   display: flex; align-items: center; gap: 6px; margin: 0; border-radius: 10px; background: rgba(255, 255, 255, 0.94);
   font-size: 13px; font-weight: 600; box-shadow: 0 4px 10px -6px rgba(0, 0, 0, 0.4);
 }
-.leyenda-mapa { padding: 5px 10px 5px 5px; }
 .mapa-boton { min-height: 34px; padding: 6px 10px; border: 0; color: var(--texto); font-family: inherit; }
+/* Parte 20: volver a seguir al colectivo despues de mover el mapa con la mano. */
+.mapa-seguir { border: 2px solid var(--negro); background: var(--amarillo); color: var(--negro); font-weight: 700; }
 .mapa-elegida { overflow: hidden; }
 /* Ubicacion simulada: borde punteado para que se note que no es real */
 .mapa-demo {
@@ -289,10 +291,6 @@
 .linea-sentidos li { display: flex; align-items: center; gap: 10px; font-weight: 600; }
 .linea-datos { margin: 0; color: var(--texto-2); font-size: 14px; }
 .aviso-catalogo.aviso-catalogo-app { background: var(--verde-fondo); color: var(--verde) !important; }
-.leyenda-mapa b {
-  display: grid; place-items: center; width: 28px; height: 22px; border: 2px solid #000; border-radius: 5px;
-  background: var(--amarillo); font-family: var(--texto-letrero); font-size: 15px;
-}
 @media (min-width: 760px) { .mapa-controles { top: auto; bottom: 26px; } }
 
 .tarifa-linea { display: flex; align-items: flex-start; gap: 8px; font-size: 14px; font-weight: 600; color: var(--texto-2); }
@@ -314,9 +312,12 @@ button.proximo:hover { border-color: var(--texto); }
 .boton-gigante small { font-size: 14px; font-weight: 500; opacity: 0.8; margin-top: 3px; }
 .boton-gigante svg { flex: none; width: 26px; height: 26px; }
 
-.hoja-enlaces { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px; margin-top: -4px; }
+.hoja-enlaces { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; }
 .hoja-enlaces .boton-texto { display: inline-flex; gap: 6px; text-decoration: none; font-weight: 600; padding: 0 4px; }
-.recorridos-como-llegar { align-self: flex-start; display: inline-flex; gap: 6px; font-weight: 600; }
+.hoja-enlaces .hoja-como-llegar { flex: 1 1 auto; gap: 8px; font-size: 17px; font-weight: 700; }
+.recorridos-como-llegar { justify-content: flex-start; gap: 12px; min-height: 60px; text-align: left; font-size: 18px; font-weight: 700; }
+.recorridos-como-llegar small { display: block; font-size: 14px; font-weight: 500; color: var(--texto-2); }
+.hoja-ver-mas { display: inline-flex; align-items: center; gap: 4px; flex: none; font-size: 15px; text-decoration: underline; text-underline-offset: 3px; }
 
 .estado { display: flex; flex-direction: column; gap: 12px; padding-top: 2px; }
 .estado h2 { font-size: 28px; line-height: 1.1; }
@@ -341,6 +342,27 @@ button.proximo:hover { border-color: var(--texto); }
 .guia-puntos { display: flex; gap: 6px; margin-top: 8px; }
 .guia-puntos i { width: 8px; height: 8px; border-radius: 50%; background: var(--borde); }
 .guia-puntos i.activo { width: 22px; border-radius: 4px; background: var(--negro); }
+/* Parte 20: la guía muestra cómo se ve cada cosa y se puede escuchar. */
+.guia-cabeza { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 12px; }
+.guia-escuchar { min-height: 44px; padding: 0 14px; }
+.guia-ejemplo {
+  width: 100%; box-sizing: border-box; margin-top: 4px; padding: 12px;
+  border-radius: var(--radio); background: var(--amarillo-suave); display: flex; flex-direction: column; gap: 8px;
+}
+.guia p.guia-ejemplo-titulo { font-size: 13px; font-weight: 700; color: var(--texto-2); }
+.guia-ejemplo-sentidos { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: 14px; background: var(--negro); }
+.guia-ejemplo-sentidos span { display: grid; place-items: center; min-height: 40px; border-radius: 10px; color: var(--sobre-negro-2); font-weight: 700; }
+.guia-ejemplo-sentidos .activo { background: var(--amarillo); color: #000; }
+.guia-ejemplo-boton {
+  display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 52px;
+  border-radius: var(--radio); border: 2px solid #000; background: var(--amarillo); color: #000; font-weight: 700; font-size: 17px;
+}
+.guia-ejemplo-codigo { display: flex; align-items: center; gap: 12px; font-size: 15px; line-height: 1.35; }
+.guia-ejemplo-codigo > b {
+  display: flex; flex-direction: column; align-items: center; padding: 6px 14px; border-radius: 10px;
+  background: var(--negro); color: var(--sobre-negro); font-family: var(--texto-letrero); font-size: 30px; line-height: 1;
+}
+.guia-ejemplo-codigo small { font-family: var(--texto-base); font-size: 12px; font-weight: 600; }
 
 /* ¿Que colectivo me sirve? */
 .buscador { gap: 12px; }
@@ -483,6 +505,17 @@ button.proximo:hover { border-color: var(--texto); }
 .viaje-lugar > span { display: flex; flex-direction: column; min-width: 0; }
 .viaje-lugar > span > span { font-size: 14px; color: var(--texto-2); }
 .viaje-sin-lugares { color: var(--texto-2); }
+.viaje-corregido { padding: 10px 12px; border-radius: var(--radio); background: var(--amarillo-suave); font-size: 15px; }
+/* Parte 20: dictado (micrófono) y lugares elegidos antes. */
+.boton-microfono.escuchando { border-color: var(--negro); background: var(--amarillo); color: var(--negro); }
+.viaje-escuchando { padding: 10px 12px; border-radius: var(--radio); background: var(--amarillo-suave); font-size: 15px; font-weight: 600; }
+.viaje-recientes .viaje-campo-etiqueta { padding: 4px 4px 2px; }
+.viaje-recientes .viaje-lugar b { font-size: 17px; }
+/* «Escuchar» del inicio, junto a las tarifas. */
+.hoja-cabecera { display: flex; align-items: flex-start; gap: 10px; }
+.hoja-cabecera .tarifa-linea { flex: 1; min-width: 0; }
+.hoja-cabecera .boton-escuchar, .estado .boton-escuchar { flex: none; min-height: 44px; padding: 0 14px; font-size: 15px; }
+.estado .boton-escuchar { align-self: center; }
 .viaje-atribucion { padding-top: 8px; font-size: 12px; color: var(--texto-2); }
 .viaje-explicacion { padding: 0 4px; color: var(--texto-2); }
 
@@ -550,3 +583,5 @@ button.proximo:hover { border-color: var(--texto); }
   color: var(--negro); pointer-events: none; filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.35));
 }
 .elegir-mapa-alfiler svg { display: block; fill: var(--amarillo); }
+/* Parte 20: versión y fecha de los términos y la política. */
+.texto-legal-version { color: var(--texto-2); font-size: 14px; }

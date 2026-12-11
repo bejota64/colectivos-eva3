@@ -1,5 +1,5 @@
 /**
- * «¿Qué colectivo me sirve?»: busca entre los recorridos inscritos en el
+ * «Buscar una línea» (antes «¿Qué colectivo me sirve?»): busca entre los recorridos inscritos en el
  * Registro Nacional de Transporte Publico (MTT), aunque la linea todavia no
  * use la aplicacion. Por calle, lugar, numero de linea o cerca de uno.
  */
@@ -85,7 +85,15 @@ export function Recorridos() {
   const resultado = cercanas ?? lineas.datos;
 
   return (
-    <Subpagina titulo="¿Qué colectivo me sirve?">
+    <Subpagina titulo="Buscar una línea">
+      {/* Parte 20: quien quiere ir de un lugar a otro llegaba aquí por error (pruebas del 08-12). */}
+      <Link className="boton boton-secundario boton-ancho recorridos-como-llegar" to="/como-llegar">
+        <Signpost size={22} aria-hidden="true" />
+        <span>
+          ¿Quieres ir de un lugar a otro?
+          <small>Usa «¿Cómo llego?»: te decimos qué colectivo tomar</small>
+        </span>
+      </Link>
       <section className="tarjeta buscador">
         <form className="buscador-form" onSubmit={enviar} role="search">
           <label htmlFor="buscar-recorrido" className="buscador-etiqueta">
@@ -142,13 +150,6 @@ export function Recorridos() {
           </button>
         </div>
       </section>
-
-      {!buscar && !comuna && !cercanas && (
-        <Link className="boton boton-texto recorridos-como-llegar" to="/como-llegar">
-          <Signpost size={18} aria-hidden="true" />
-          ¿Sabes a dónde vas? Te decimos cómo llegar
-        </Link>
-      )}
 
       <MensajeError>{lineas.error || errorCerca}</MensajeError>
       {lineas.cargando && (buscar || comuna) && !cercanas && <Cargando texto="Buscando recorridos…" />}

@@ -4,9 +4,11 @@
  * conductor acepta y marca la subida; la app muestra el código del grupo.
  */
 import { BellRing, BusFront, Check, Clock, UsersRound, WifiOff } from 'lucide-react';
+import { BotonEscuchar } from '../comun/componentes/BotonEscuchar';
 import { Patente } from '../comun/componentes/Letrero';
 import { OpcionRadio } from '../comun/componentes/OpcionRadio';
 import type { ColectivoEnRuta } from '../comun/tipos';
+import { textoCodigo } from './textos-voz';
 
 /** El auto elegido, o «primero» para avisar a todos los que vienen con asientos. */
 export type Eleccion = string | 'primero';
@@ -156,6 +158,8 @@ export function Aceptado({ codigo, colectivo, personas, ocupado, alCancelar }: P
         <span>Tu código</span>
         <b>{codigo}</b>
       </div>
+      {/* Parte 20: el código en voz alta, para recordarlo sin tener que leerlo. */}
+      <BotonEscuchar texto={textoCodigo(codigo, colectivo)} etiqueta="Escuchar mi código" />
       <h2>{colectivo ? textoMinutos(colectivo) : 'El colectivo viene en camino'}</h2>
       <p className="estado-detalle">
         <UsersRound size={16} aria-hidden="true" /> {personas === 1 ? '1 persona' : `${personas} personas`}. Espera en la calle

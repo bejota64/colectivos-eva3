@@ -50,6 +50,10 @@ interface Props {
   alMoverse?(vista: { recuadro: Recuadro; zoom: number }): void;
   /** Encuadra estos puntos cuando cambia la clave (la linea elegida, o un solo punto: mi ubicacion). */
   enfocar?: { clave: string; puntos: Coordenada[] } | null;
+  /** Si es false, no se encuadra el recorrido entero al cargarlo (Parte 20: el mapa esta siguiendo a un colectivo). */
+  ajustarAlRecorrido?: boolean;
+  /** La persona movio o acerco el mapa con el dedo (o la rueda): para dejar de seguir al colectivo. */
+  alMoverConLaMano?(): void;
   /** Lugares con nombre, por ejemplo el inicio y el final de un recorrido. */
   marcas?: Marca[];
   /** Caminatas («Cómo llegar»): linea punteada, en linea recta. */
@@ -70,21 +74,30 @@ function escapar(texto: string): string {
 }
 
 /**
- * Marcador del colectivo: un letrero con el NUMERO DE ASIENTOS LIBRES y una
- * franja del color del nivel (verde, ambar el ultimo, rojo completo). Es la
- * convencion validada en el prototipo de la EVA 2, con su leyenda en el mapa.
+ * Marcador del colectivo: un letrero con los ASIENTOS LIBRES («3 libres», «Completo») y
+ * una franja del color del nivel (verde, ambar el ultimo, rojo completo).
+ * Parte 20: antes era solo el numero con una leyenda aparte en el mapa; en la
+ * prueba de usabilidad el numero solo se confundia (U-08), asi que ahora el
+ * letrero se explica solo y la leyenda se quito.
  */
+function tituloAsientos(asientos: number): string {
+  if (asientos <= 0) return 'completo';
+  return asientos === 1 ? '1 asiento libre' : `${asientos} asientos libres`;
+}
+
 function iconoColectivo(colectivo: ColectivoEnRuta, seleccionado: boolean): L.DivIcon {
   const libres = Math.max(0, colectivo.asientos_disponibles);
   const nivel = libres === 0 ? 'completo' : libres === 1 ? 'ultimo' : 'disponible';
   const clases = ['marcador-colectivo', `nivel-${nivel}`, colectivo.atenuado ? 'atenuado' : '', seleccionado ? 'seleccionado' : '']
     .filter(Boolean)
     .join(' ');
+  // Las mismas palabras que la pildora de la hoja: «3 libres», «1 libre», «Completo».
+  const asientos = libres === 0 ? '<b class="completo">Completo</b>' : `<b>${libres} <small>${libres === 1 ? 'libre' : 'libres'}</small></b>`;
   return L.divIcon({
     className: 'marcador-contenedor',
-    html: `<div class="${clases}"><b>${libres}</b><span>${escapar(colectivo.patente)}</span></div>`,
-    iconSize: [60, 50],
-    iconAnchor: [30, 50],
+    html: `<div class="${clases}">${asientos}<span>${escapar(colectivo.patente)}</span></div>`,
+    iconSize: [72, 56],
+    iconAnchor: [36, 56],
   });
 }
 
@@ -127,12 +140,23 @@ interface Margenes {
   margenIzquierdo: number;
 }
 
-function AjustarVista({ recorrido, margenSuperior, margenInferior, margenIzquierdo }: { recorrido: PuntoRuta[] } & Margenes) {
+function AjustarVista({
+  recorrido,
+  ajustar,
+  margenSuperior,
+  margenInferior,
+  margenIzquierdo,
+}: { recorrido: PuntoRuta[]; ajustar: boolean } & Margenes) {
   const mapa = useMap();
+  // Se lee en una ref: dejar de seguir a un colectivo no debe devolver el mapa al recorrido entero.
+  const permitido = useRef(ajustar);
+  useEffect(() => {
+    permitido.current = ajustar;
+  });
   // El arreglo del recorrido cambia solo cuando se carga otro sentido (no en
   // cada actualizacion de colectivos), asi que el mapa no "salta" al usarlo.
   useEffect(() => {
-    if (recorrido.length < 2) return;
+    if (recorrido.length < 2 || !permitido.current) return;
     const limites = L.latLngBounds(recorrido.map((p) => [p.latitud, p.longitud] as [number, number]));
     mapa.fitBounds(limites, {
       paddingTopLeft: [margenIzquierdo + 24, margenSuperior + 24],
@@ -182,6 +206,35 @@ function TocarLineas({ lineas, alTocar }: { lineas: LineaMapa[]; alTocar(lineas:
   return null;
 }
 
+/**
+ * Avisa cuando la PERSONA mueve el mapa: arrastrar, rueda, doble toque o
+ * pellizco. Los movimientos del programa (encuadrar, seguir) no avisan.
+ */
+function AvisarGestos({ alGesto }: { alGesto(): void }) {
+  const avisar = useRef(alGesto);
+  useEffect(() => {
+    avisar.current = alGesto;
+  });
+  const mapa = useMapEvents({
+    dragstart: () => avisar.current(),
+    dblclick: () => avisar.current(),
+  });
+  useEffect(() => {
+    const caja = mapa.getContainer();
+    const rueda = () => avisar.current();
+    const pellizco = (evento: TouchEvent) => {
+      if (evento.touches.length > 1) avisar.current();
+    };
+    caja.addEventListener('wheel', rueda, { passive: true });
+    caja.addEventListener('touchstart', pellizco, { passive: true });
+    return () => {
+      caja.removeEventListener('wheel', rueda);
+      caja.removeEventListener('touchstart', pellizco);
+    };
+  }, [mapa]);
+  return null;
+}
+
 function Enfocar({ enfocar, margenSuperior, margenInferior, margenIzquierdo }: { enfocar: { clave: string; puntos: Coordenada[] } } & Margenes) {
   const mapa = useMap();
   const { clave, puntos } = enfocar;
@@ -190,10 +243,23 @@ function Enfocar({ enfocar, margenSuperior, margenInferior, margenIzquierdo }: {
     if (!unico) return;
     // Un solo punto (por ejemplo «mi ubicación»): una cuadra a la redonda.
     const limites = puntos.length === 1 ? L.latLng(unico).toBounds(400) : L.latLngBounds(puntos);
-    mapa.fitBounds(limites, {
-      paddingTopLeft: [margenIzquierdo + 24, margenSuperior + 24],
-      paddingBottomRight: [24, margenInferior + 24],
-    });
+    const aplicar = () =>
+      mapa.fitBounds(limites, {
+        paddingTopLeft: [margenIzquierdo + 24, margenSuperior + 24],
+        paddingBottomRight: [24, margenInferior + 24],
+        // Si el colectivo ya esta al lado de la persona, que no se acerque a nivel de vereda.
+        maxZoom: 17,
+      });
+    // Leaflet ignora un encuadre pedido mientras anima un zoom (por ejemplo, si la hoja
+    // de abajo crece justo despues del primer encuadre): se aplica al terminar esa animacion.
+    if (mapa.getPane('mapPane')?.classList.contains('leaflet-zoom-anim')) {
+      mapa.once('zoomend', aplicar);
+      return () => {
+        mapa.off('zoomend', aplicar);
+      };
+    }
+    aplicar();
+    return undefined;
     // eslint-disable-next-line react-hooks/exhaustive-deps -- solo cuando cambia la clave
   }, [mapa, clave]);
   return null;
@@ -225,6 +291,8 @@ export function Mapa({
   alTocarLineas,
   alMoverse,
   enfocar = null,
+  ajustarAlRecorrido = true,
+  alMoverConLaMano,
   marcas = [],
   caminatas = [],
 }: Props) {
@@ -305,13 +373,14 @@ export function Mapa({
           key={colectivo.jornada_id}
           position={[colectivo.latitud, colectivo.longitud]}
           icon={iconoColectivo(colectivo, colectivo.jornada_id === seleccionado)}
-          title={`Colectivo ${colectivo.patente}: ${colectivo.asientos_disponibles} asientos libres`}
+          title={`Colectivo ${colectivo.patente}: ${tituloAsientos(colectivo.asientos_disponibles)}`}
           zIndexOffset={colectivo.jornada_id === seleccionado ? 1000 : 0}
           eventHandlers={alSeleccionar ? { click: () => alSeleccionar(colectivo.jornada_id) } : undefined}
         />
       ))}
       <AjustarVista
         recorrido={recorrido}
+        ajustar={ajustarAlRecorrido}
         margenSuperior={margenSuperior}
         margenInferior={margenInferior}
         margenIzquierdo={margenIzquierdo}
@@ -321,6 +390,7 @@ export function Mapa({
       {enfocar && (
         <Enfocar enfocar={enfocar} margenSuperior={margenSuperior} margenInferior={margenInferior} margenIzquierdo={margenIzquierdo} />
       )}
+      {alMoverConLaMano && <AvisarGestos alGesto={alMoverConLaMano} />}
     </MapContainer>
   );
 }

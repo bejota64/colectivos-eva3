@@ -71,6 +71,46 @@ test.describe('App del conductor', () => {
     sinErrores();
   });
 
+  test('lee la solicitud en voz alta sin decir el nombre, y calla al aceptar (Ley 21.377)', async ({ page }) => {
+    // Se reemplaza la voz del navegador para saber qué dijo y cuándo se cortó.
+    await page.addInitScript(() => {
+      const registro = { dichos: [] as string[], cortes: 0 };
+      (window as unknown as { vozRegistrada: typeof registro }).vozRegistrada = registro;
+      class Frase {
+        lang = '';
+        voice = null;
+        constructor(public text: string) {}
+      }
+      Object.defineProperty(window, 'SpeechSynthesisUtterance', { value: Frase, configurable: true });
+      Object.defineProperty(window, 'speechSynthesis', {
+        configurable: true,
+        value: {
+          getVoices: () => [],
+          cancel: () => {
+            registro.cortes += 1;
+          },
+          speak: (frase: Frase) => {
+            registro.dichos.push(`${frase.lang}|${frase.text}`);
+          },
+        },
+      });
+    });
+    const sinErrores = vigilarErrores(page);
+    await simularApi(page, { sesion: 'conductor1@colectivos.ejemplo.cl', conJornada: true, conSolicitud: true });
+    await page.goto('/conductor/');
+    const solicitud = page.getByRole('alertdialog', { name: 'Camila · 2 personas' });
+    await expect(solicitud).toBeVisible();
+    const voz = () => page.evaluate(() => (window as unknown as { vozRegistrada: { dichos: string[]; cortes: number } }).vozRegistrada);
+    await expect.poll(async () => (await voz()).dichos).toEqual([
+      'es-CL|Te pidieron a ti. 2 personas, a 260 metros, más adelante en tu recorrido.',
+    ]);
+    const cortesAntes = (await voz()).cortes;
+    await solicitud.getByRole('button', { name: 'Aceptar' }).click();
+    await expect(solicitud).toBeHidden();
+    expect((await voz()).cortes).toBeGreaterThan(cortesAntes);
+    sinErrores();
+  });
+
   test('retoma la jornada abierta y cambia de sentido al llegar al final', async ({ page }) => {
     const estado = await simularApi(page, { sesion: 'conductor1@colectivos.ejemplo.cl', conJornada: true, metrosAlTerminal: 120 });
     await page.goto('/conductor/');

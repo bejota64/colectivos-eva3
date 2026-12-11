@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { simularApi } from './api-simulada';
 import { entrar, vigilarErrores } from './ayudas';
 
@@ -6,6 +6,7 @@ test.describe('App del pasajero', () => {
   test('entra, pide el primero que venga, recibe su código, el conductor lo sube y lo baja, y califica', async ({ page }) => {
     const sinErrores = vigilarErrores(page);
     const estado = await simularApi(page);
+    await anotarLoDicho(page);
     await page.goto('/');
     await expect(page.getByRole('heading', { name: 'Mira dónde viene tu colectivo' })).toBeVisible();
     await entrar(page, 'pasajero1@colectivos.ejemplo.cl');
@@ -15,6 +16,9 @@ test.describe('App del pasajero', () => {
     await expect(page.getByText('Próximo: ZZZZ01')).toBeVisible();
     await expect(page.getByText('Sin ubicación')).toBeVisible();
     await expect(page.getByText('Recorrido completo')).toBeVisible();
+    // Parte 20: «Escuchar» dice el próximo colectivo, para quien lee con dificultad.
+    await page.getByRole('button', { name: 'Escuchar', exact: true }).click();
+    await expect.poll(() => loUltimoDicho(page)).toContain('El próximo colectivo hacia Hospital Sótero del Río es el Z Z Z Z 0 1');
 
     // Sin <input type="radio">: en Android tocarlos abria el teclado.
     await expect(page.locator('input[type="radio"]')).toHaveCount(0);
@@ -36,6 +40,8 @@ test.describe('App del pasajero', () => {
     Object.assign(estado.solicitud, { estado: 'aceptado', jornada_id: 'j-1', codigo: 200 });
     await expect(page.getByLabel('Tu código es 200')).toBeVisible();
     await expect(page.getByText('El ZZZZ01 te va a buscar')).toBeVisible();
+    await page.getByRole('button', { name: 'Escuchar mi código' }).click();
+    await expect.poll(() => loUltimoDicho(page)).toContain('Tu código es 200. Repito: 200.');
 
     // El conductor marca la subida: el pasajero no toca nada.
     estado.solicitud.estado = 'a_bordo';
@@ -85,12 +91,22 @@ test.describe('App del pasajero', () => {
     await expect(page.getByRole('button', { name: /líneas aquí/ })).toBeVisible();
     await expect(page.locator('path.linea-catalogo').first()).toBeAttached();
 
-    // Un punto sobre una linea, en la parte del mapa que no tapan el letrero ni la hoja.
+    // Parte 20: al abrir, el mapa se acerca al colectivo que viene; se espera a que termine de moverse.
+    await expect(page.locator('.marcador-colectivo.seleccionado')).toBeVisible();
+    await page.waitForTimeout(600);
+
+    // Un punto sobre una linea, en la parte del mapa que no tapan el letrero, la hoja ni los letreros de los colectivos.
     const hoja = await page.locator('.hoja').boundingBox();
-    const arriba = 160;
+    const arriba = 200;
     const abajo = (hoja?.y ?? 600) - 10;
+    const letreros = await page.locator('.marcador-colectivo').evaluateAll((cajas) =>
+      cajas.map((caja) => {
+        const r = caja.getBoundingClientRect();
+        return { izq: r.left - 12, der: r.right + 12, sup: r.top - 12, inf: r.bottom + 20 };
+      }),
+    );
     const punto = await page.locator('path.linea-catalogo').evaluateAll(
-      (caminos, { desde, hasta }) => {
+      (caminos, { desde, hasta, tapados }) => {
         for (const camino of caminos as SVGPathElement[]) {
           const largo = camino.getTotalLength();
           const matriz = camino.getScreenCTM();
@@ -99,12 +115,13 @@ test.describe('App del pasajero', () => {
             const p = camino.getPointAtLength(d);
             const x = p.x * matriz.a + p.y * matriz.c + matriz.e;
             const y = p.x * matriz.b + p.y * matriz.d + matriz.f;
-            if (y > desde && y < hasta && x > 20 && x < window.innerWidth - 150) return { x, y };
+            const bajoUnLetrero = tapados.some((t) => x > t.izq && x < t.der && y > t.sup && y < t.inf);
+            if (y > desde && y < hasta && x > 20 && x < window.innerWidth - 150 && !bajoUnLetrero) return { x, y };
           }
         }
         return null;
       },
-      { desde: arriba, hasta: abajo },
+      { desde: arriba, hasta: abajo, tapados: letreros },
     );
     expect(punto, 'una linea visible en el mapa').not.toBeNull();
     await page.mouse.click(punto?.x ?? 0, punto?.y ?? 0);
@@ -150,15 +167,42 @@ test.describe('App del pasajero', () => {
     await expect(page.getByRole('button', { name: 'Líneas ocultas' })).toBeVisible();
   });
 
-  test('la leyenda de los asientos solo aparece cuando hay colectivos en el mapa', async ({ page }) => {
-    const estado = await simularApi(page, { sesion: 'pasajero1@colectivos.ejemplo.cl', sinColectivos: true });
+  test('cada letrero dice sus asientos libres y, sin tocar nada, el mapa sigue al colectivo que viene (Parte 20)', async ({ page }) => {
+    const sinErrores = vigilarErrores(page);
+    await simularApi(page, { sesion: 'pasajero1@colectivos.ejemplo.cl' });
     await page.goto('/');
-    await expect(page.getByText('No hay colectivos en servicio en este sentido ahora.')).toBeVisible();
-    await expect(page.locator('.leyenda-mapa')).toHaveCount(0);
-    estado.sinColectivos = false;
-    await page.getByRole('button', { name: 'A la Plaza' }).click();
     await expect(page.getByText('Próximo: ZZZZ01')).toBeVisible();
-    await expect(page.locator('.leyenda-mapa')).toHaveText('3 = asientos libres');
+    // Sin recuadro aparte («3 = asientos libres»): el letrero se explica solo.
+    await expect(page.getByText('= asientos libres')).toHaveCount(0);
+    await expect(page.locator('.marcador-colectivo b')).toHaveText(['3 libres', '1 libre', 'Completo']);
+
+    const auto = page.locator('.marcador-colectivo', { hasText: 'ZZZZ01' });
+    const seVe = async () => {
+      const caja = await auto.boundingBox();
+      const hoja = await page.locator('.hoja').boundingBox();
+      return Boolean(caja && hoja && caja.y > 140 && caja.y + caja.height < hoja.y);
+    };
+    // Al abrir, el próximo colectivo queda en la parte del mapa que se ve (bajo el letrero y sobre la hoja).
+    await expect(async () => expect(await seVe()).toBe(true)).toPass();
+    const volver = page.getByRole('button', { name: 'Ver el colectivo que viene' });
+    await expect(volver).toHaveCount(0);
+
+    // La persona mueve el mapa con la mano: deja de seguirlo y aparece el botón para volver.
+    const hoja = await page.locator('.hoja').boundingBox();
+    if (!hoja) throw new Error('sin hoja');
+    for (let vez = 0; vez < 2; vez += 1) {
+      await page.mouse.move(24, hoja.y - 20);
+      await page.mouse.down();
+      await page.mouse.move(24, 150, { steps: 8 });
+      await page.mouse.up();
+    }
+    await expect(volver).toBeVisible();
+    await expect(async () => expect(await seVe()).toBe(false)).toPass();
+
+    await volver.click();
+    await expect(volver).toHaveCount(0);
+    await expect(async () => expect(await seVe()).toBe(true)).toPass();
+    sinErrores();
   });
 
   test('en el celular baja el panel para ver el mapa, con un toque o deslizando, y lo vuelve a subir', async ({ page }) => {
@@ -238,10 +282,19 @@ test.describe('App del pasajero', () => {
     const guia = page.getByRole('dialog', { name: 'Así funciona' });
     await expect(guia).toContainText('Paso 1 de 4');
     await expect(guia.getByRole('heading', { name: 'Elige hacia dónde vas' })).toBeVisible();
+    // Parte 20: explica el flujo nuevo, muestra cómo se ve cada cosa y se puede escuchar.
+    await expect(guia).toContainText('En la app se ve así');
+    await expect(guia.getByRole('button', { name: 'Escuchar' })).toBeVisible();
+    const titulos = ['Pide el colectivo', 'Dile tu código al conductor', 'Al bajar, repite tu código'];
     for (let paso = 2; paso <= 4; paso++) {
       await guia.getByRole('button', { name: 'Siguiente' }).click();
       await expect(guia).toContainText(`Paso ${paso} de 4`);
+      await expect(guia.getByRole('heading', { name: titulos[paso - 2] })).toBeVisible();
     }
+    await expect(guia).not.toContainText('Estoy esperando');
+    await guia.getByRole('button', { name: 'Atrás' }).click();
+    await expect(guia).toContainText('Paso 3 de 4');
+    await guia.getByRole('button', { name: 'Siguiente' }).click();
     await guia.getByRole('button', { name: 'Entendido' }).click();
     await expect(guia).toBeHidden();
 
@@ -258,8 +311,12 @@ test.describe('App del pasajero', () => {
     const sinErrores = vigilarErrores(page);
     await simularApi(page, { sesion: 'pasajero1@colectivos.ejemplo.cl' });
     await page.goto('/');
-    await page.getByRole('link', { name: '¿Qué colectivo me sirve?' }).click();
-    await expect(page.getByRole('heading', { name: '¿Qué colectivo me sirve?' })).toBeVisible();
+    // Parte 20: la búsqueda de líneas quedó en el menú; en la hoja solo está «¿Cómo llego?».
+    await expect(page.getByRole('link', { name: '¿Qué colectivo me sirve?' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Menú' }).click();
+    await page.getByRole('link', { name: 'Buscar una línea' }).click();
+    await expect(page.getByRole('heading', { name: 'Buscar una línea' })).toBeVisible();
+    await expect(page.getByRole('link', { name: /Quieres ir de un lugar a otro/ })).toBeVisible();
 
     await page.getByLabel('Escribe una calle, un lugar o el número de la línea').fill('eduardo cordero');
     await page.getByRole('button', { name: 'Buscar' }).click();
@@ -289,7 +346,7 @@ test.describe('App del pasajero', () => {
     await expect(page.getByRole('heading', { name: '¿Cómo llego?' })).toBeVisible();
 
     // El buscador del destino ya esta abierto; busca solo al tocar «Buscar».
-    const hasta = page.getByRole('searchbox', { name: 'Hasta' });
+    const hasta = page.getByRole('searchbox', { name: '¿Adónde vas?' });
     await expect(hasta).toBeFocused();
     await hasta.fill('calle ejemplo');
     await page.getByRole('button', { name: 'Buscar' }).click();
@@ -335,13 +392,96 @@ test.describe('App del pasajero', () => {
     sinErrores();
   });
 
+  test('«¿Cómo llego?» diciendo el lugar con la voz, y los lugares elegidos antes quedan a un toque (Parte 20)', async ({ page }) => {
+    const sinErrores = vigilarErrores(page);
+    await simularApi(page, { sesion: 'pasajero1@colectivos.ejemplo.cl' });
+    await page.addInitScript(() => {
+      window.localStorage.setItem('colectivos.ubicacion', 'aceptada');
+      // El dictado del navegador, falso: «escucha» siempre lo mismo.
+      class DictadoFalso extends EventTarget {
+        lang = '';
+        interimResults = true;
+        continuous = true;
+        maxAlternatives = 5;
+        start() {
+          setTimeout(() => {
+            this.dispatchEvent(Object.assign(new Event('result'), { results: [[{ transcript: 'ospital sotero' }]] }));
+            this.dispatchEvent(new Event('end'));
+          }, 100);
+        }
+        abort() {
+          this.dispatchEvent(new Event('end'));
+        }
+      }
+      Object.assign(window, { SpeechRecognition: DictadoFalso, webkitSpeechRecognition: DictadoFalso });
+    });
+    await page.goto('/como-llegar');
+
+    await page.getByRole('button', { name: 'Decir el lugar con la voz' }).click();
+    await expect(page.getByRole('searchbox', { name: '¿Adónde vas?' })).toHaveValue('ospital sotero');
+    // Lo dicho pasa por el mismo corrector que lo escrito.
+    await expect(page.getByRole('status').filter({ hasText: 'tal cual' })).toContainText('«hospital sotero del rio»');
+    await page.getByRole('button', { name: /Hospital Sótero del Río/ }).click();
+    await expect(page.getByText('Tu ubicación', { exact: true })).toBeVisible();
+
+    // La próxima vez, el lugar está a un toque, sin escribir ni hablar. «Tu ubicación» no se guarda.
+    await page.getByRole('button', { name: 'Cambiar el lugar adonde vas' }).click();
+    const antes = page.getByRole('list', { name: 'Elegiste antes' });
+    await expect(antes.getByRole('button')).toHaveText(['Hospital Sótero del Río']);
+    await page.reload();
+    await page.getByRole('button', { name: 'Cambiar dónde estás' }).click();
+    await expect(page.getByRole('list', { name: 'Elegiste antes' }).getByRole('button')).toHaveText(['Hospital Sótero del Río']);
+
+    // Al cerrar sesión se borran de este teléfono.
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Menú' }).click();
+    await page.getByRole('button', { name: 'Cerrar sesión' }).click();
+    await expect.poll(() => page.evaluate(() => window.localStorage.getItem('colectivos.recientes'))).toBeNull();
+    sinErrores();
+  });
+
+  test('en Mi cuenta se pueden releer los términos de uso y la política de privacidad (Parte 20)', async ({ page }) => {
+    const sinErrores = vigilarErrores(page);
+    await simularApi(page, { sesion: 'pasajero1@colectivos.ejemplo.cl' });
+    await page.goto('/cuenta');
+    await page.getByRole('button', { name: 'Términos de uso' }).click();
+    const terminos = page.getByRole('dialog', { name: 'Términos de uso' });
+    await expect(terminos).toContainText('te da un código para subir');
+    await expect(terminos).toContainText('menos de 14 años');
+    await expect(terminos).toContainText('Versión 1.1, diciembre de 2026.');
+    // Ya no promete volver a mostrarlos: eso la app no lo hace.
+    await expect(terminos).not.toContainText('te los volvemos a mostrar');
+    await terminos.getByRole('button', { name: 'Entendido' }).click();
+    await page.getByRole('button', { name: 'Cómo usamos tus datos' }).click();
+    const politica = page.getByRole('dialog', { name: 'Cómo usamos tus datos' });
+    await expect(politica).toContainText('Tu voz:');
+    await expect(politica).toContainText('Versión 1.1, diciembre de 2026.');
+    sinErrores();
+  });
+
+  test('si el navegador no puede dictar, no muestra el micrófono', async ({ page }) => {
+    await simularApi(page, { sesion: 'pasajero1@colectivos.ejemplo.cl' });
+    await page.addInitScript(() => {
+      Object.assign(window, { SpeechRecognition: undefined, webkitSpeechRecognition: undefined });
+    });
+    await page.goto('/como-llegar');
+    await expect(page.getByRole('searchbox', { name: '¿Adónde vas?' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Decir el lugar con la voz' })).toHaveCount(0);
+  });
+
   test('«¿Cómo llego?»: si no encuentra el lugar lo elige en el mapa, y si está cerca le dice que camine', async ({ page }) => {
     const sinErrores = vigilarErrores(page);
     await simularApi(page, { sesion: 'pasajero1@colectivos.ejemplo.cl' });
     await page.addInitScript(() => window.localStorage.setItem('colectivos.ubicacion', 'aceptada'));
     await page.goto('/como-llegar');
 
-    await page.getByRole('searchbox', { name: 'Hasta' }).fill('donde la tía <b>');
+    // Parte 20: con faltas de ortografía igual lo encuentra, y avisa qué buscó.
+    await page.getByRole('searchbox', { name: '¿Adónde vas?' }).fill('ospital sotero');
+    await page.getByRole('button', { name: 'Buscar' }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'tal cual' })).toContainText('«hospital sotero del rio»');
+    await expect(page.getByRole('button', { name: /Hospital Sótero del Río/ })).toBeVisible();
+
+    await page.getByRole('searchbox', { name: '¿Adónde vas?' }).fill('donde la tía <b>');
     await page.getByRole('button', { name: 'Buscar' }).click();
     await expect(page.getByText('No encontramos «donde la tía b». Prueba con la calle y el número, o elige el punto en el mapa.')).toBeVisible();
 
@@ -495,3 +635,20 @@ test.describe('Pasajero lejos del recorrido (en la casa o en la sala de clases)'
     sinErrores();
   });
 });
+
+/** Parte 20: reemplaza la voz del teléfono por una que anota lo que habría dicho. */
+async function anotarLoDicho(page: Page) {
+  await page.addInitScript(() => {
+    const dicho: string[] = [];
+    Object.assign(window, { lineasDichas: dicho });
+    window.speechSynthesis.speak = (frase: SpeechSynthesisUtterance) => {
+      dicho.push(frase.text);
+      setTimeout(() => frase.dispatchEvent(new Event('end')), 30);
+    };
+    window.speechSynthesis.cancel = () => undefined;
+  });
+}
+
+function loUltimoDicho(page: Page): Promise<string> {
+  return page.evaluate(() => (window as unknown as { lineasDichas: string[] }).lineasDichas.at(-1) ?? '');
+}

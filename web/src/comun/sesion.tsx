@@ -22,9 +22,12 @@ import {
   usuarioActual,
 } from './api';
 import { useNotificar } from './componentes/Notificacion';
+import { preferencias } from './geo';
 import type { Sesion, Usuario } from './tipos';
 
 const CANAL = 'colectivos-sesion';
+/** Claves de `preferencias` con datos de la cuenta, que se borran al cerrar sesión. */
+const DATOS_DE_LA_CUENTA = ['recientes'];
 type MensajeCanal = { tipo: 'entro'; id: string } | { tipo: 'salio' };
 
 type Estado = { tipo: 'cargando' } | { tipo: 'sin-sesion' } | { tipo: 'con-sesion'; usuario: Usuario };
@@ -123,6 +126,8 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
     } finally {
       guardarToken(null);
       fijarUsuario(null);
+      // Lo que la cuenta dejó guardado solo en este teléfono (Parte 20: lugares recientes).
+      for (const clave of DATOS_DE_LA_CUENTA) preferencias.guardar(clave, null);
       canal.current?.postMessage({ tipo: 'salio' } satisfies MensajeCanal);
       setEstado({ tipo: 'sin-sesion' });
     }

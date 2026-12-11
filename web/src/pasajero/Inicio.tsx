@@ -11,8 +11,11 @@
  * Flujo nuevo de la EVA 4: el pasajero no maneja el viaje. La pantalla se
  * arma con GET /avisos-espera/actual, asi que recargar no lo pierde (D-15).
  *
- * Arriba, el mapa del recorrido con los colectivos: el numero de cada uno es
- * cuantos asientos libres trae. Abajo, una hoja con un solo paso a la vez.
+ * Arriba, el mapa del recorrido con los colectivos: cada letrero dice cuantos
+ * asientos libres trae («3 libres»). Al abrir, el mapa sigue al colectivo que
+ * viene y a la persona (Parte 20); si la persona mueve el mapa, deja de
+ * seguirlo hasta que toque «Ver el colectivo que viene». Abajo, una hoja con
+ * un solo paso a la vez.
  *
  * En el mapa tambien se ven, finas, las lineas del catalogo oficial que
  * pasan por la zona. Al tocar una (o «Líneas aquí») se ve desde donde y
@@ -22,6 +25,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import {
   Banknote,
+  Bus,
   ChevronDown,
   ChevronRight,
   ChevronUp,
@@ -41,6 +45,7 @@ import {
 import { api, ErrorApi } from '../comun/api';
 import { Dialogo } from '../comun/componentes/Dialogo';
 import { MensajeError } from '../comun/componentes/Formulario';
+import { BotonEscuchar } from '../comun/componentes/BotonEscuchar';
 import { Asientos, Letrero, Patente } from '../comun/componentes/Letrero';
 import { Mapa } from '../comun/componentes/Mapa';
 import { useNotificar } from '../comun/componentes/Notificacion';
@@ -75,6 +80,8 @@ import { ConsentimientoUbicacion, olvidarUbicacion, ubicacionAceptada } from './
 import { Guia, guiaVista } from './Guia';
 import { FichaLinea, ListaLineas, trazadoDeLinea } from './Lineas';
 import { Calificar, EstrellasFijas, Reportar } from './Viajes';
+import { enfoqueSeguir } from './seguir';
+import { textoProximo } from './textos-voz';
 import { ABordo, Aceptado, type Eleccion, EsperandoRespuesta, ListaVienen, maximoPersonas, SelectorPersonas, vienenHaciaTi } from './Pedir';
 
 const CADA_CUANTO_MS = 10_000;
@@ -183,6 +190,8 @@ export function Inicio() {
   const [verLinea, setVerLinea] = useState(false);
   const [verZona, setVerZona] = useState(false);
   const [enfoque, setEnfoque] = useState<{ clave: string; puntos: Coordenada[] } | null>(null);
+  // Parte 20: el mapa sigue al colectivo hasta que la persona lo mueve con la mano.
+  const [seguir, setSeguir] = useState(true);
   // En el celular la hoja se puede bajar para ver el mapa (como en las apps de mapas).
   const [plegada, setPlegada] = useState(false);
   const arrastre = useRef<{ y: number; movio: boolean } | null>(null);
@@ -224,6 +233,7 @@ export function Inicio() {
       );
       return;
     }
+    setSeguir(false);
     if (posicion) {
       setEnfoque({ clave: `yo:${Date.now()}`, puntos: [[posicion.latitud, posicion.longitud]] });
       return;
@@ -316,6 +326,7 @@ export function Inicio() {
 
   function verLineaEnMapa() {
     if (lineaElegida && resaltada) {
+      setSeguir(false);
       setEnfoque({ clave: `${lineaElegida.id}:${Date.now()}`, puntos: resaltada.flatMap((s) => s.puntos) });
     }
     setVerLinea(false);
@@ -381,6 +392,7 @@ export function Inicio() {
     setSentidoId(id);
     setColectivos(null);
     setElegido(null);
+    setSeguir(true);
     preferencias.guardar('sentido', id);
   }
 
@@ -506,6 +518,17 @@ export function Inicio() {
   const segundosRespuesta =
     viaje.tipo === 'pidiendo' ? Math.max(0, Math.ceil((new Date(viaje.responderAntes).getTime() - ahora) / 1000)) : 0;
   const autoDelViaje = viaje.tipo === 'pidiendo' || viaje.tipo === 'aceptado' ? (lista.find((c) => c.jornada_id === viaje.jornadaId) ?? null) : null;
+  // Parte 20: a quien sigue el mapa: el auto del viaje (pedido, aceptado o a bordo) o el próximo que viene.
+  const autoABordo = viaje.tipo === 'a-bordo' ? (lista.find((c) => c.patente === viaje.patente) ?? null) : null;
+  const autoDelMapa = autoDelViaje ?? autoABordo ?? proximo;
+  // Lejos del recorrido (en la casa) no se incluye a la persona: el mapa quedaria muy lejos del auto.
+  const enfoqueAuto = enfoqueSeguir(autoDelMapa, lejosDelRecorrido ? null : posicion, tapado.abajo);
+  const siguiendo = seguir && enfoqueAuto !== null;
+  function dejarDeSeguir() {
+    setSeguir(false);
+    // Sin esto el mapa saltaria a un encuadre anterior (por ejemplo, «mi ubicación» de hace rato).
+    setEnfoque(null);
+  }
   const sinConexionHaceS = errorColectivos && listaRecibida !== null ? Math.round((ahora - listaRecibida) / 1000) : null;
   const buscandoUbicacion = esperandoUbicacion && conPermiso && estadoUbicacion !== 'denegada' && estadoUbicacion !== 'no-disponible';
   const llegaEn = proximo && proximo.minutos_estimados !== null ? `, llega en ${Math.max(0, proximo.minutos_estimados)} min` : '';
@@ -533,19 +556,22 @@ export function Inicio() {
           recorrido={recorrido.datos ?? []}
           colectivos={lista}
           miUbicacion={posicion}
-          seleccionado={proximo?.jornada_id ?? null}
+          seleccionado={autoDelMapa?.jornada_id ?? null}
           alSeleccionar={(id) => {
             setElegido(id);
             setVerDetalle(true);
           }}
-          margenSuperior={136}
+          // Letrero + «¿Hacia dónde vas?» (unos 160 px) y el alto del letrero de un colectivo que se sigue.
+          margenSuperior={200}
           margenInferior={tapado.abajo}
           margenIzquierdo={tapado.izquierda}
           lineas={lineasEnMapa}
           lineaResaltada={resaltada}
           alTocarLineas={tocarMapa}
           alMoverse={setVista}
-          enfocar={enfoque}
+          enfocar={siguiendo ? enfoqueAuto : enfoque}
+          ajustarAlRecorrido={!siguiendo}
+          alMoverConLaMano={dejarDeSeguir}
         />
         <div className="mapa-controles">
           <button type="button" className="mapa-boton-redondo" onClick={irAMiUbicacion} aria-label="Mostrar mi ubicación">
@@ -560,11 +586,11 @@ export function Inicio() {
               </button>
             </span>
           )}
-          {/* La leyenda explica el numero de los letreros: solo si hay colectivos en el mapa. */}
-          {lista.length > 0 && (
-            <p className="leyenda-mapa" aria-hidden="true">
-              <b>3</b> = asientos libres
-            </p>
+          {!siguiendo && enfoqueAuto && (
+            <button type="button" className="mapa-boton mapa-seguir" onClick={() => setSeguir(true)}>
+              <Bus size={16} aria-hidden="true" />
+              {autoDelViaje || autoABordo ? 'Ver tu colectivo' : 'Ver el colectivo que viene'}
+            </button>
           )}
           <button type="button" className="mapa-boton" onClick={() => setVerZona(true)} aria-haspopup="dialog">
             <Layers size={16} aria-hidden="true" />
@@ -615,7 +641,10 @@ export function Inicio() {
           </button>
         </div>
         {delMismoTrazado.length > 1 && (
-          <div className="sentidos" role="group" aria-label="¿Hacia dónde vas?">
+          <div className="sentidos" role="group" aria-labelledby="titulo-sentidos">
+            <span className="sentidos-titulo" id="titulo-sentidos">
+              ¿Hacia dónde vas?
+            </span>
             {delMismoTrazado.map((s) => (
               <button
                 key={s.id}
@@ -665,14 +694,26 @@ export function Inicio() {
         {plegada && (
           <button type="button" className="hoja-resumen" onClick={() => setPlegada(false)}>
             <span>{resumenHoja}</span>
-            <ChevronUp size={20} aria-hidden="true" />
+            <span className="hoja-ver-mas">
+              Ver más
+              <ChevronUp size={20} aria-hidden="true" />
+            </span>
           </button>
         )}
         {trazados.error && <MensajeError>{trazados.error}</MensajeError>}
 
         {viaje.tipo === 'libre' && (
           <>
-            <LineaTarifa tarifas={tarifas.datos ?? []} />
+            {/* Parte 20: «Escuchar» lee el próximo colectivo, para quien lee con dificultad. */}
+            <div className="hoja-cabecera">
+              <LineaTarifa tarifas={tarifas.datos ?? []} />
+              {colectivos !== null && (
+                <BotonEscuchar
+                  className="hoja-escuchar"
+                  texto={textoProximo(proximo, { destino: sentido?.destino ?? null, hayUbicacion, lejos: lejosDelRecorrido })}
+                />
+              )}
+            </div>
             {hayUbicacion && !lejosDelRecorrido ? (
               <ListaVienen
                 colectivos={vienen}
@@ -721,20 +762,22 @@ export function Inicio() {
               <span>
                 {buscandoUbicacion ? 'Buscando tu ubicación…' : 'Avisar al conductor'}
                 <small>
+                  {/* Parte 20: el pedido dice hacia dónde va, para no pedir en el sentido equivocado. */}
                   {eleccion === 'primero'
-                    ? 'Le llega a los que vienen con asientos'
-                    : `Le llega al ${vienen.find((c) => c.jornada_id === eleccion)?.patente ?? 'colectivo elegido'}`}
+                    ? sentido
+                      ? `Hacia ${sentido.destino}`
+                      : 'Le llega a los que vienen con asientos'
+                    : `Le llega al ${vienen.find((c) => c.jornada_id === eleccion)?.patente ?? 'colectivo elegido'}${
+                        sentido ? `, hacia ${sentido.destino}` : ''
+                      }`}
                 </small>
               </span>
             </button>
+            {/* Parte 20: las pruebas mostraron que dos buscadores confunden; queda uno, como botón. */}
             <div className="hoja-enlaces">
-              <Link className="boton boton-texto" to="/como-llegar">
-                <Signpost size={18} aria-hidden="true" />
+              <Link className="boton boton-secundario hoja-como-llegar" to="/como-llegar">
+                <Signpost size={20} aria-hidden="true" />
                 ¿Cómo llego?
-              </Link>
-              <Link className="boton boton-texto" to="/recorridos">
-                <Search size={18} aria-hidden="true" />
-                ¿Qué colectivo me sirve?
               </Link>
               <button type="button" className="boton boton-texto" onClick={() => setVerLista(true)}>
                 <List size={18} aria-hidden="true" />
@@ -824,7 +867,7 @@ export function Inicio() {
         abierto={verLineas}
         alCerrar={() => setVerLineas(false)}
         titulo="¿En qué línea vas?"
-        descripcion={<p>Estas líneas ya usan la aplicación. Para ver otras, busca en «¿Qué colectivo me sirve?».</p>}
+        descripcion={<p>Estas líneas ya usan la aplicación. Para ver otras, usa «Buscar una línea» en el menú.</p>}
       >
         <ul className="lineas-app">
           {todos.map((t) => (
@@ -1013,7 +1056,7 @@ function Proximo({
             ? `Sin señal: última posición hace ${colectivo.actualizado_hace_s} s`
             : distancia !== null
               ? `A ${formatoDistancia(distancia)} de ti`
-              : 'Toca «Estoy esperando» para ver cuánto falta'}
+              : 'Activa tu ubicación para ver cuánto falta'}
         </span>
       </span>
       <ChevronRight className="proximo-flecha" size={22} aria-hidden="true" />
@@ -1211,9 +1254,13 @@ function MenuCuenta({
   return (
     <Dialogo abierto={abierto} alCerrar={alCerrar} titulo={usuario.nombre_completo} descripcion={<p>{usuario.correo_electronico}</p>}>
       <nav className="menu">
+        <Link className="menu-opcion" to="/como-llegar" onClick={alCerrar}>
+          <Signpost size={20} aria-hidden="true" />
+          ¿Cómo llego?
+        </Link>
         <Link className="menu-opcion" to="/recorridos" onClick={alCerrar}>
           <Search size={20} aria-hidden="true" />
-          ¿Qué colectivo me sirve?
+          Buscar una línea
         </Link>
         <Link className="menu-opcion" to="/viajes" onClick={alCerrar}>
           <Route size={20} aria-hidden="true" />

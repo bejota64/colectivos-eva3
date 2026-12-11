@@ -413,6 +413,11 @@ export interface LugaresEncontrados {
   lugares: LugarEncontrado[];
   /** Texto de atribucion de OpenStreetMap, cuando hay resultados suyos. */
   atribucion: string | null;
+  /**
+   * Parte 20: si lo escrito no encontraba nada y se corrigieron faltas de
+   * ortografia, el texto con que se encontraron estos lugares.
+   */
+  corregido?: string | null;
 }
 
 export type Rumbo = 'norte' | 'noreste' | 'este' | 'sureste' | 'sur' | 'suroeste' | 'oeste' | 'noroeste';
